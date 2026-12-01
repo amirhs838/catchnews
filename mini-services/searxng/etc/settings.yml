@@ -1,0 +1,28 @@
+# SearXNG settings - News Intelligence Platform
+use_default_settings: true
+
+search:
+  default_lang: "auto"
+  formats:
+    - html
+    - json
+  safe_search: 0
+
+server:
+  secret_key: "e050fe39e30413adbdab632e6d181316ff336dfd47385e670b61bf77c29b80d2"
+  port: 8888
+  bind_address: "127.0.0.1"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+
+engines:
+  # DuckDuckGo unreachable in this deployment environment - disabled
+  - name: duckduckgo
+    disabled: true
+  - name: duckduckgo news
+    disabled: true
+  - name: duckduckgo images
+    disabled: true
+  - name: duckduckgo videos
+    disabled: true

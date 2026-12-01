@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Source Registry (۱۹ رسانه) ───────────────────────────────
+model Source {
+  id           String    @id // registry id e.g. "irna"
+  nameFa       String
+  nameEn       String
+  domain       String
+  altDomains   String    @default("") // comma separated
+  language     String // "fa" | "en"
+  category     String // "energy" | "economy" | "general"
+  allowedPaths String    @default("") // comma separated path prefixes, empty = all
+  logo         String    @default("")
+  enabled      Boolean   @default(true)
+  freeAccess   Boolean   @default(true) // known publicly free outlet
+  lastStatus   String?
+  lastOkAt     DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+// ─── Articles ─────────────────────────────────────────────────
+model Article {
+  id                  Int      @id @default(autoincrement())
+  fingerprint         String   @unique
+  canonicalUrl        String
+  url                 String
+  sourceId            String
+  sourceDomain        String
+  titleOriginal       String
+  titlePersian        String?
+  description         String?
+  language            String
+  publishedAtUtc      DateTime?
+  dateOnly            String? // "1405-09-10" jalali-normalized gregorian "yyyy-MM-dd" when exact time unknown
+  dateSource          String? // engine | metadata | url_path | url_path_jalali | rss | relative
+  datePrecision       String? // second | minute | hour | day | none
+  dateConfidence      Float?
+  publicAccessStatus  String   @default("public_verified") // public_verified | unknown | not_public
+  relevanceScore      Float    @default(0)
+  matchedKeywords     String   @default("[]") // JSON array
+  discoveredByEngines String   @default("[]") // JSON array
+  thumbnailUrl        String?
+  firstSeenAt         DateTime @default(now())
+  lastSeenAt          DateTime @default(now())
+  retrievedAt         DateTime?
+  savedRef            SavedArticle?
+  discoveries         ArticleDiscovery[]
+}
+
+model ArticleDiscovery {
+  id           Int      @id @default(autoincrement())
+  articleId    Int
+  article      Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  jobId        String
+  keyword      String
+  engine       String?
+  discoveredAt DateTime @default(now())
+
+  @@index([articleId])
+  @@index([jobId])
+}
+
+// ─── Search history / jobs ────────────────────────────────────
+model SearchQuery {
+  id            String     @id @default(uuid())
+  faKeyword     String?
+  enKeyword     String?
+  synonyms      String     @default("")
+  exclude       String     @default("")
+  timeRange     String     @default("24h")
+  customStart   DateTime?
+  customEnd     DateTime?
+  matchMode     String     @default("phrase") // phrase | all | any
+  mode          String     @default("quick") // quick | deep
+  sources       String     @default("[]") // JSON array of source ids
+  autoTranslate Boolean    @default(true)
+  status        String     @default("running") // running | done | stopped | error
+  resultCount   Int        @default(0)
+  durationMs    Int?
+  startedAt     DateTime   @default(now())
+  finishedAt    DateTime?
+  jobs          SearchJob[]
+
+  @@index([startedAt])
+}
+
+model SearchJob {
+  id             String      @id @default(uuid())
+  queryId        String
+  query          SearchQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  status         String      @default("running") // running | done | stopped | error
+  sourceStatuses String      @default("{}") // JSON map sourceId -> SourceStatus
+  stats          String      @default("{}") // JSON
+  startedAt      DateTime    @default(now())
+  finishedAt     DateTime?
+
+  @@index([queryId])
+}
+
+// ─── Saved articles ───────────────────────────────────────────
+model SavedArticle {
+  id        Int      @id @default(autoincrement())
+  articleId Int      @unique
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  note      String?
+  savedAt   DateTime @default(now())
+
+  @@index([savedAt])
+}
+
+// ─── Keyword monitoring ───────────────────────────────────────
+model MonitoredKeyword {
+  id          Int       @id @default(autoincrement())
+  faKeyword   String?
+  enKeyword   String?
+  intervalMin Int       @default(30)
+  active      Boolean   @default(true)
+  lastRunAt   DateTime?
+  lastResult  String? // JSON summary of last run
+  createdAt   DateTime  @default(now())
+}
+
+// ─── Rejected results (admin visibility) ──────────────────────
+model RejectedResult {
+  id        Int      @id @default(autoincrement())
+  jobId     String
+  url       String
+  title     String?
+  sourceId  String?
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+}
+
+// ─── Application settings (key/value) ─────────────────────────
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

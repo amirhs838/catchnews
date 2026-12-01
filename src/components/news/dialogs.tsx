@@ -1,0 +1,448 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import {
+  Trash2,
+  Search,
+  Bookmark,
+  Radar,
+  Plus,
+  Power,
+  Activity,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { faNum, formatDuration } from '@/lib/news/format-client';
+import { TIME_RANGES } from '@/lib/news/timefilter';
+import type { ArticleDTO } from '@/lib/news/types';
+
+// ─────────────────────────────────────────────
+// تاریخچه جست‌وجو
+// ─────────────────────────────────────────────
+interface HistoryItem {
+  id: string;
+  faKeyword: string | null;
+  enKeyword: string | null;
+  timeRange: string;
+  mode: string;
+  status: string;
+  resultCount: number;
+  durationMs: number | null;
+  startedAt: string;
+}
+
+export function HistoryDialog({ open, onOpenChange, onReplay }: { open: boolean; onOpenChange: (v: boolean) => void; onReplay: (fa: string, en: string) => void }) {
+  const [items, setItems] = useState<HistoryItem[]>([]);
+
+  const load = useCallback(() => {
+    if (!open) return;
+    fetch('/api/history?limit=60')
+      .then((r) => r.json())
+      .then((d) => setItems(d.items ?? []))
+      .catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const remove = async (id: string) => {
+    await fetch(`/api/history?id=${id}`, { method: 'DELETE' });
+    setItems((prev) => prev.filter((i) => i.id !== id));
+    toast.success('از تاریخچه حذف شد');
+  };
+
+  const clearAll = async () => {
+    await fetch('/api/history?id=all', { method: 'DELETE' });
+    setItems([]);
+    toast.success('تاریخچه پاک شد');
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[15px]"><Search className="h-4 w-4" /> تاریخچه جست‌وجو</DialogTitle>
+          <DialogDescription className="text-[12px]">آخرین جست‌وجوهای انجام‌شده در سامانه</DialogDescription>
+        </DialogHeader>
+        <ScrollArea className="max-h-96 news-scroll -mx-1">
+          <div className="space-y-1.5 px-1">
+            {items.length === 0 && <p className="py-8 text-center text-[13px] text-muted-foreground">تاریخچه خالی است</p>}
+            {items.map((it) => (
+              <div key={it.id} className="flex items-center gap-2 rounded-lg border px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">
+                    {it.faKeyword || it.enKeyword || '—'}
+                    {it.faKeyword && it.enKeyword && <span className="text-muted-foreground"> / <span dir="ltr">{it.enKeyword}</span></span>}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {faNum(it.resultCount)} نتیجه • {TIME_RANGES.find((r) => r.id === it.timeRange)?.label ?? it.timeRange} • {it.mode === 'deep' ? 'عمیق' : 'سریع'}
+                    {it.durationMs ? ` • ${formatDuration(it.durationMs)}` : ''}
+                  </p>
+                </div>
+                <Badge variant={it.status === 'done' ? 'secondary' : it.status === 'running' ? 'default' : 'destructive'} className="text-[9px]">
+                  {it.status === 'done' ? 'موفق' : it.status === 'running' ? 'در حال اجرا' : it.status === 'stopped' ? 'متوقف' : 'خطا'}
+                </Badge>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => remove(it.id)} aria-label="حذف">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+        {items.length > 0 && (
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={clearAll}>
+            <Trash2 className="h-3.5 w-3.5" /> پاک‌سازی کل تاریخچه
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────
+// اخبار ذخیره‌شده
+// ─────────────────────────────────────────────
+interface SavedItem extends ArticleDTO {
+  savedId: number;
+  savedAt: string;
+}
+
+export function SavedDialog({ open, onOpenChange, savedCount, onChanged }: { open: boolean; onOpenChange: (v: boolean) => void; savedCount: number; onChanged: () => void }) {
+  const [items, setItems] = useState<SavedItem[]>([]);
+
+  const load = useCallback(() => {
+    if (!open) return;
+    fetch('/api/saved')
+      .then((r) => r.json())
+      .then((d) => setItems(d.items ?? []))
+      .catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const remove = async (savedId: number) => {
+    await fetch(`/api/saved?id=${savedId}`, { method: 'DELETE' });
+    setItems((prev) => prev.filter((i) => i.savedId !== savedId));
+    onChanged();
+    toast.success('از ذخیره‌شده‌ها حذف شد');
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[15px]"><Bookmark className="h-4 w-4" /> اخبار ذخیره‌شده</DialogTitle>
+          <DialogDescription className="text-[12px]">اخباری که برای مرور بعدی نگه داشته‌اید</DialogDescription>
+        </DialogHeader>
+        <ScrollArea className="max-h-[60vh] news-scroll -mx-1">
+          <div className="space-y-1.5 px-1">
+            {items.length === 0 && <p className="py-8 text-center text-[13px] text-muted-foreground">هیچ خبری ذخیره نشده است</p>}
+            {items.map((it) => (
+              <div key={it.savedId} className="rounded-lg border px-3 py-2">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <a href={it.url} target="_blank" rel="noopener noreferrer" className="text-[13px] font-medium leading-5 hover:text-primary">
+                      {it.titleOriginal}
+                    </a>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">
+                      {it.sourceName || it.sourceId} • {faNum(it.relevanceScore)} امتیاز ارتباط
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => remove(it.savedId)} aria-label="حذف از ذخیره‌شده‌ها">
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────
+// پایش خودکار کلمات کلیدی
+// ─────────────────────────────────────────────
+interface MonitorItem {
+  id: number;
+  faKeyword: string | null;
+  enKeyword: string | null;
+  intervalMin: number;
+  active: boolean;
+  lastRunAt: string | null;
+  lastResult: { newsCount: number; newCount: number; ranAt: string } | null;
+}
+
+const MONITOR_INTERVALS = [
+  { value: 5, label: 'هر ۵ دقیقه' },
+  { value: 15, label: 'هر ۱۵ دقیقه' },
+  { value: 30, label: 'هر ۳۰ دقیقه' },
+  { value: 60, label: 'هر یک ساعت' },
+  { value: 360, label: 'هر شش ساعت' },
+];
+
+export function MonitorDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [items, setItems] = useState<MonitorItem[]>([]);
+  const [fa, setFa] = useState('');
+  const [en, setEn] = useState('');
+  const [interval, setIntervalMin] = useState(30);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (!open) return;
+    fetch('/api/monitor')
+      .then((r) => r.json())
+      .then((d) => setItems(d.items ?? []))
+      .catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const add = async () => {
+    if (!fa.trim() && !en.trim()) {
+      toast.error('حداقل یک کلمه کلیدی وارد کنید');
+      return;
+    }
+    setBusy(true);
+    const res = await fetch('/api/monitor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ faKeyword: fa, enKeyword: en, intervalMin: interval }),
+    });
+    setBusy(false);
+    if (res.ok) {
+      setFa('');
+      setEn('');
+      toast.success('پایش فعال شد');
+      load();
+    } else {
+      toast.error('خطا در ایجاد پایش');
+    }
+  };
+
+  const toggle = async (m: MonitorItem) => {
+    await fetch('/api/monitor', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: m.id, active: !m.active }),
+    });
+    load();
+  };
+
+  const remove = async (id: number) => {
+    await fetch(`/api/monitor?id=${id}`, { method: 'DELETE' });
+    load();
+  };
+
+  const runNow = async () => {
+    setBusy(true);
+    toast.info('بررسی پایش‌ها آغاز شد…');
+    try {
+      const res = await fetch('/api/monitor/run', { method: 'POST' });
+      const data = await res.json();
+      if (data.ran > 0) {
+        toast.success(`بررسی انجام شد — ${faNum(data.results?.reduce((s: number, r: { newCount: number }) => s + r.newCount, 0) ?? 0)} خبر جدید`);
+      } else {
+        toast.info('هیچ پایشی برای بررسی دوره‌ای فرا نرسید');
+      }
+      load();
+    } catch {
+      toast.error('خطا در اجرای پایش');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[15px]"><Radar className="h-4 w-4" /> پایش خودکار کلمات کلیدی</DialogTitle>
+          <DialogDescription className="text-[12px]">
+            سامانه به‌صورت دوره‌ای کلمات کلیدی را جست‌وجو می‌کند؛ اخبار تازه با نشان «جدید» مشخص می‌شوند
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="mon-fa" className="text-[12px]">کلمه فارسی</Label>
+              <Input id="mon-fa" value={fa} onChange={(e) => setFa(e.target.value)} placeholder="مثال: پتروشیمی" className="h-9 bg-background" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="mon-en" className="text-[12px]">کلمه انگلیسی</Label>
+              <Input id="mon-en" dir="ltr" value={en} onChange={(e) => setEn(e.target.value)} placeholder="LNG" className="h-9 bg-background text-left" />
+            </div>
+          </div>
+          <div className="flex items-end gap-2">
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="mon-interval" className="text-[12px]">بازه بررسی</Label>
+              <select
+                id="mon-interval"
+                value={interval}
+                onChange={(e) => setIntervalMin(Number(e.target.value))}
+                className="h-9 w-full rounded-md border bg-background px-2 text-[13px]"
+              >
+                {MONITOR_INTERVALS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+            <Button onClick={add} disabled={busy} className="h-9 gap-1.5">
+              <Plus className="h-3.5 w-3.5" /> افزودن
+            </Button>
+            <Button variant="outline" onClick={runNow} disabled={busy} className="h-9">بررسی همین حالا</Button>
+          </div>
+        </div>
+
+        <ScrollArea className="max-h-64 news-scroll -mx-1">
+          <div className="space-y-1.5 px-1">
+            {items.length === 0 && <p className="py-6 text-center text-[12px] text-muted-foreground">هنوز کلمه کلیدی برای پایش ثبت نشده است</p>}
+            {items.map((m) => (
+              <div key={m.id} className="flex items-center gap-2 rounded-lg border px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">
+                    {m.faKeyword || m.enKeyword}
+                    {m.faKeyword && m.enKeyword && <span className="text-muted-foreground"> / <span dir="ltr">{m.enKeyword}</span></span>}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {MONITOR_INTERVALS.find((i) => i.value === m.intervalMin)?.label}
+                    {m.lastRunAt ? ` • آخرین بررسی: ${new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(m.lastRunAt))}` : ' • هنوز بررسی نشده'}
+                    {m.lastResult ? ` • ${faNum(m.lastResult.newCount)} خبر جدید` : ''}
+                  </p>
+                </div>
+                <Switch checked={m.active} onCheckedChange={() => toggle(m)} aria-label="فعال/غیرفعال" />
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => remove(m.id)} aria-label="حذف پایش">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────
+// پنل مدیریت (تنظیمات)
+// ─────────────────────────────────────────────
+interface AdminSourceRow {
+  id: string;
+  nameFa: string;
+  nameEn: string;
+  domain: string;
+  language: string;
+  category: string;
+  logo: string;
+  enabled: boolean;
+  lastStatus: string | null;
+}
+
+export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [sources, setSources] = useState<AdminSourceRow[]>([]);
+  const [engine, setEngine] = useState<{ ok: boolean; latencyMs: number; version?: string | null } | null>(null);
+  const [rejected, setRejected] = useState<{ url: string; title: string | null; sourceId: string | null; reason: string }[]>([]);
+
+  const load = useCallback(() => {
+    if (!open) return;
+    fetch('/api/sources')
+      .then((r) => r.json())
+      .then((d) => setSources(d.sources ?? []))
+      .catch(() => {});
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((d) => setEngine(d))
+      .catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const toggleSource = async (s: AdminSourceRow) => {
+    setSources((prev) => prev.map((x) => (x.id === s.id ? { ...x, enabled: !x.enabled } : x)));
+    await fetch('/api/sources', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: s.id, enabled: !s.enabled }),
+    });
+    toast.success(`${s.nameFa} ${s.enabled ? 'غیرفعال' : 'فعال'} شد`);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[15px]"><Activity className="h-4 w-4" /> مدیریت و تنظیمات</DialogTitle>
+          <DialogDescription className="text-[12px]">مدیریت رسانه‌ها، سلامت موتور جست‌وجو و گزارش پوشش</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+          <span className={`inline-block h-2 w-2 rounded-full ${engine?.ok ? 'bg-emerald-500' : 'bg-red-500'}`} aria-hidden />
+          <div className="flex-1 text-[12px]">
+            {engine?.ok
+              ? `موتور SearXNG فعال است — پاسخ در ${faNum(engine.latencyMs)} میلی‌ثانیه${engine.version ? ` — نسخه ${engine.version.slice(0, 12)}` : ''}`
+              : 'موتور SearXNG پاسخ نمی‌دهد — نتایج جدید دریافت نمی‌شود'}
+          </div>
+        </div>
+
+        <Separator />
+        <h3 className="text-[13px] font-semibold">مدیریت ۱۹ رسانه</h3>
+        <ScrollArea className="max-h-72 news-scroll -mx-1">
+          <div className="space-y-1 px-1">
+            {sources.map((s) => (
+              <div key={s.id} className="flex items-center gap-2.5 rounded-lg border px-3 py-1.5">
+                <img src={s.logo} alt="" className="h-4 w-4 rounded-sm bg-muted object-contain" loading="lazy" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium leading-4">
+                    {s.nameFa} <span className="text-[10px] font-normal text-muted-foreground" dir="ltr">{s.domain}</span>
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {s.language === 'fa' ? 'ایرانی' : 'بین‌المللی'} • {s.category === 'energy' ? 'انرژی' : s.category === 'economy' ? 'اقتصادی' : 'عمومی'}
+                    {s.lastStatus ? ` • آخرین وضعیت: ${s.lastStatus}` : ''}
+                  </p>
+                </div>
+                <Switch checked={s.enabled} onCheckedChange={() => toggleSource(s)} aria-label={`فعال/غیرفعال ${s.nameFa}`} />
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+
+        <Separator />
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+          <div className="text-[11px] leading-5 text-amber-800 dark:text-amber-300">
+            <p className="font-semibold">سیاست دسترسی عمومی</p>
+            <p>
+              نتایج رسانه‌هایی که دسترسی عمومی رسمی آن‌ها تأیید نشده با نشان «وضعیت دسترسی نامشخص» و اخباری که متادیتای صفحه
+              آن‌ها isAccessibleForFree=false گزارش کند پذیرفته نمی‌شوند. هر نتیجه‌ای خارج از دامنه‌های مجاز ۱۹ رسانه در Backend رد می‌شود.
+            </p>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
