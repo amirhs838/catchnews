@@ -9,7 +9,7 @@ export const TEHRAN_TZ = 'Asia/Tehran';
 export interface ResolvedDate {
   utc: Date | null; // exact instant (may be null when only the day is known)
   dateOnly: string | null; // "yyyy-MM-dd" gregorian, day precision
-  precision: 'second' | 'minute' | 'hour' | 'day' | 'none';
+  precision: 'second' | 'minute' | 'hour' | 'day' | 'engine' | 'none';
   confidence: number; // 0..1
   source: string; // engine | metadata | url_path | url_path_jalali | rss | relative
 }

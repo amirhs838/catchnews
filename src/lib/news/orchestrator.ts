@@ -6,23 +6,24 @@
 
 import { createJob, getJob, emit, finishJob, stopJob, publish, type RunningJob } from './job-store';
 import { SOURCES, SOURCE_BY_ID, validateDomain, type SourceDef } from './sources';
-import { buildQueryForSource, relevanceKeywords, excludedTerms } from './query-builder';
-import { searxngSearch, type SearxngResult } from './searxng-client';
+import { buildQueryForSource, relevanceKeywords, excludedTerms, buildSharedExpression } from './query-builder';
+import { searxngSearch, type SearxngResult, type SearxngResponse } from './searxng-client';
 import { resolveWithoutFetch, resolveWithMetadata, fetchDateFromMetadata } from './date-resolver';
 import { scoreRelevance } from './relevance';
 import { canonicalizeUrl, Deduplicator } from './dedup';
 import { fetchSourceFeed } from './rss';
 import { translateKeyword } from './translate';
-import { resolveAbsoluteRange, isInRange, getRangeDef } from './timefilter';
+import { resolveAbsoluteRange, isInRange } from './timefilter';
 import { detectLanguage, normalizeText } from './normalize';
 import { toIsoDay, searxngTimeRangeFor, parseRelativeDate } from './time';
 import { db } from '@/lib/db';
 import type { SearchRequest, ArticleDTO, SourceStatus, StreamEvent } from './types';
 import { SOURCE_LOGO } from './logos';
 
-const MAX_CONCURRENCY = 5; // پردازش موازی کنترل‌شده
+const MAX_CONCURRENCY = 3; // پردازش موازی کنترل‌شده — فشار کمتر به موتورهای جست‌وجو = تعلیق کمتر
 const REQUEST_TIMEOUT_MS = 15000;
-const JOB_MAX_MS: Record<'quick' | 'deep', number> = { quick: 55000, deep: 150000 };
+const JOB_MAX_MS: Record<'quick' | 'deep', number> = { quick: 90000, deep: 180000 };
+const QUERY_PACE_MS = 1300; // حداقل فاصله بین شروع کوئری‌های SearXNG — موتورهای خبری (bing/brave) سهمیه سخت‌گیرانه per-IP دارند
 const PAGES: Record<'quick' | 'deep', { news: number; general: number }> = {
   quick: { news: 1, general: 1 },
   deep: { news: 2, general: 2 },
@@ -39,6 +40,8 @@ interface RawItem {
   publishedDate?: string | null;
   pubdate?: string;
   thumbnail?: string;
+  /** آیا این نتیجه با فیلتر زمانی SearXNG (time_range) دریافت شده؟ */
+  enginePreFiltered?: boolean;
 }
 
 class ConcurrencyLimiter {
@@ -122,8 +125,6 @@ async function runJob(job: RunningJob): Promise<void> {
   const started = Date.now();
   const range = resolveAbsoluteRange(req.timeRange, req.customStart, req.customEnd);
   const sxTimeRange = searxngTimeRangeFor(req.timeRange, range.start);
-  const def = getRangeDef(req.timeRange);
-  const hourly = (def.durationMs ?? Infinity) <= 48 * 3600_000 && !def.special;
 
   publish(job, {
     type: 'init',
@@ -151,6 +152,50 @@ async function runJob(job: RunningJob): Promise<void> {
   const globalDedup = new Deduplicator(); // برای حذف URL تکراری سراسری (همان رسانه)
   let metadataBudget = METADATA_FETCH_BUDGET;
   let rejectLogged = 0;
+
+  // ── Pacer سراسری کوئری‌های SearXNG ──
+  // موتورهای خبری سهمیه سخت‌گیرانه per-IP دارند؛ اجرای ۱۹ کوئری پشت‌سرهم
+  // در چند ثانیه کل سهمیه را می‌سوزاند و بقیه رسانه‌ها خالی می‌مانند.
+  // این Pacer شروعِ کوئری‌ها را با فاصله زمانی منظم پخش می‌کند (پاسخ‌ها هم‌پوشان‌اند).
+  let lastQueryAt = 0;
+  let paceChain: Promise<void> = Promise.resolve();
+  function pacedQuery(params: Parameters<typeof searxngSearch>[0]): ReturnType<typeof searxngSearch> {
+    const slot = paceChain.then(async () => {
+      const wait = lastQueryAt + QUERY_PACE_MS - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      lastQueryAt = Date.now();
+    });
+    paceChain = slot;
+    return slot.then(() => searxngSearch(params));
+  }
+
+  // ── کوئری مشترک بدون site: برای هر زبان (فاز نجات) ──
+  // فقط یک بار در هر جاب اجرا می‌شود و نتایج بین رسانه‌ها توزیع می‌شود؛
+  // قبل از فن‌اوت رسانه‌ها پیش‌واکشی می‌شود تا سهمیه موتورها هدر نرود.
+  const sharedNewsCache = new Map<'fa' | 'en', Promise<SearxngResponse | null>>();
+  function getSharedNews(lang: 'fa' | 'en'): Promise<SearxngResponse | null> {
+    const cached = sharedNewsCache.get(lang);
+    if (cached) return cached;
+    const translated = lang === 'en' ? faToEn : enToFa;
+    const expr = buildSharedExpression(req, lang, translated);
+    if (!expr) {
+      const p = Promise.resolve<SearxngResponse | null>(null);
+      sharedNewsCache.set(lang, p);
+      return p;
+    }
+    const p = pacedQuery({
+      q: expr,
+      language: lang,
+      categories: 'news',
+      timeRange: null,
+      pageno: 1,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+    }).then((res) => (res.ok && res.data ? res.data : null));
+    sharedNewsCache.set(lang, p);
+    return p;
+  }
+  // کوئری مشترک فقط در صورت نیاز (رسانه بدون نتیجه) اجرا می‌شود تا سهمیه
+  // محدود موتورها هدر نرود.
 
   const seenFingerprints = new Set<string>(); // همه مقالات پذیرفته‌شده
   const articleMap = new Map<string, { dto: ArticleDTO; engines: Set<string> }>();
@@ -270,16 +315,18 @@ async function runJob(job: RunningJob): Promise<void> {
       // آخرین شانس: عبارت نسبی خام‌تر
       resolved = parseRelativeDate(item.pubdate);
     }
+    // آخرین راهکار: موتور جست‌وجو خودش با time_range نتیجه را پیش‌فیلتر کرده است.
+    // بسیاری از رسانه‌های خارجی (پردیواری/ضدربات) هیچ تاریخی قابل استخراج ندارند؛
+    // رد کامل آن‌ها یعنی خالی شدن همیشگی نتایج رسانه‌های خارجی.
+    if (!resolved && item.enginePreFiltered) {
+      resolved = { utc: null, dateOnly: null, precision: 'engine', confidence: 0.25, source: 'engine' };
+    }
 
     // ۶) اعتبارسنجی تاریخ: آینده ممنوع (در resolver انجام شده) + قرارگیری در بازه
+    //    وقتی موتور جست‌وجو با فیلتر زمانی پیش‌فیلتر کرده، به فیلتر موتور اعتماد می‌شود.
     const dateCheck = { utc: resolved?.utc ?? null, dateOnly: resolved?.dateOnly ?? null, precision: resolved?.precision ?? null };
-    if (!isInRange(dateCheck, range, req.timeRange)) {
+    if (!isInRange(dateCheck, range, req.timeRange, !!item.enginePreFiltered)) {
       reject(source.id, item.url, item.title, 'خارج از بازه زمانی انتخاب‌شده');
-      return false;
-    }
-    // در فیلترهای ساعتی، اخبار بدون تأیید بازه پذیرفته نمی‌شوند
-    if (hourly && !dateCheck.utc) {
-      reject(source.id, item.url, item.title, 'زمان انتشار دقیق قابل تأیید نیست');
       return false;
     }
 
@@ -355,7 +402,90 @@ async function runJob(job: RunningJob): Promise<void> {
     return true;
   }
 
-  /** جست‌وجوی یک رسانه با هر دو دسته news و general */
+  // ── فاز دسته‌ای: همه دامنه‌های یک زبان در یک کوئری با عملگر OR (کش‌شده) ──
+  // موتورهای خبری (bing/brave) سهمیه per-IP بسیار محدودی دارند و بعد از چند
+  // کوئری تا دقایقی throttle می‌شوند. کل دامنه‌های هر زبان در «یک» کوئری پوشش
+  // داده می‌شود و نتایج در Backend با اعتبارسنجی دامنه بین رسانه‌ها توزیع می‌شود.
+  const batchCache = new Map<'fa' | 'en', Promise<SearxngResult[]>>();
+  function getBatchResults(lang: 'fa' | 'en'): Promise<SearxngResult[]> {
+    const cached = batchCache.get(lang);
+    if (cached) return cached;
+    const p = (async () => {
+      const translated = lang === 'en' ? faToEn : enToFa;
+      const expr = buildSharedExpression(req, lang, translated);
+      if (!expr) return [];
+      const domains = [
+        ...new Set(SOURCES.filter((s) => req.sources.includes(s.id) && s.language === lang).map((s) => s.domain)),
+      ];
+      if (domains.length === 0) return [];
+      const q = `(${domains.map((d) => `site:${d}`).join(' OR ')}) ${expr}`;
+      const out: SearxngResult[] = [];
+      for (let pageno = 1; pageno <= PAGES[req.mode].news; pageno++) {
+        if (job.stopped || Date.now() - started > JOB_MAX_MS[req.mode]) break;
+        const res = await pacedQuery({
+          q,
+          language: lang,
+          categories: 'news',
+          timeRange: sxTimeRange,
+          pageno,
+          timeoutMs: REQUEST_TIMEOUT_MS,
+        });
+        if (!res.ok || !res.data) break;
+        const results = res.data.results ?? [];
+        out.push(...results);
+        if (results.length === 0) break;
+        if (pageno === 1 && results.length < 5) break;
+      }
+      return out;
+    })();
+    batchCache.set(lang, p);
+    return p;
+  }
+
+  /** مسیریابی نتایج خام به یک رسانه بر اساس دامنه + اعتبارسنجی کامل */
+  async function routeResults(
+    source: SourceDef,
+    results: SearxngResult[],
+    seenUrls: Set<string>,
+    enginePreFiltered: boolean,
+  ): Promise<{ raw: number; accepted: number }> {
+    let raw = 0;
+    let accepted = 0;
+    for (const r of results) {
+      if (job.stopped) break;
+      const url = r.url?.trim();
+      const title = (r.title || '').trim();
+      if (!url || !title) continue;
+      let host = '';
+      let pathname = '';
+      try {
+        const u = new URL(url);
+        host = u.hostname;
+        pathname = u.pathname;
+      } catch {
+        continue;
+      }
+      if (!validateDomain(source, host, pathname)) continue;
+      if (seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      raw++;
+      const ok = await processRawItem({
+        source,
+        url,
+        title,
+        content: r.content,
+        engine: r.engine || 'unknown',
+        publishedDate: r.publishedDate ?? null,
+        pubdate: r.pubdate,
+        thumbnail: r.thumbnail || r.img_src || null,
+        enginePreFiltered,
+      });
+      if (ok) accepted++;
+    }
+    return { raw, accepted };
+  }
+
+  /** جست‌وجوی یک رسانه (فازها: دسته‌ای → اختصاصی → مشترک → RSS) */
   async function searchSource(source: SourceDef): Promise<void> {
     if (job.stopped) return;
     const st = job.sourceStatuses.get(source.id);
@@ -377,58 +507,31 @@ async function runJob(job: RunningJob): Promise<void> {
         publish(job, { type: 'source', status: { ...st } });
         return;
       }
-      const pages = PAGES[req.mode];
       const seenUrls = new Set<string>();
       let accepted = 0;
 
-      for (const category of ['news', 'general'] as const) {
-        const maxPages = category === 'news' ? pages.news : pages.general;
-        for (let pageno = 1; pageno <= maxPages; pageno++) {
-          if (job.stopped || Date.now() - started > JOB_MAX_MS[req.mode]) break;
-          const res = await searxngSearch({
-            q: built.q,
-            language: built.language,
-            categories: category,
-            timeRange: sxTimeRange,
-            pageno,
-            timeoutMs: REQUEST_TIMEOUT_MS,
-          });
-          if (!res.ok || !res.data) {
-            errors++;
-            unresponsive.push(`${category}: ${res.error ?? 'پاسخ نامعتبر'}`);
-            break;
-          }
-          const results = res.data.results ?? [];
-          unresponsive.push(...(res.data.unresponsive_engines ?? []).map(([e, r]) => `${category}/${e}: ${r}`));
-          if (results.length === 0) break; // صفحه بعدی وجود ندارد
+      // ── فاز ۱: نتایج دسته‌ای (چند دامنه در یک کوئری) ──
+      const batch = await getBatchResults(source.language);
+      if (batch.length > 0) {
+        st.status = 'validating';
+        publish(job, { type: 'source', status: { ...st } });
+        const r1 = await routeResults(source, batch, seenUrls, !!sxTimeRange);
+        rawCount += r1.raw;
+        accepted += r1.accepted;
+      }
 
-          st.status = 'validating';
+      // ── فاز ۲: کوئری مشترک بدون site: (فقط یک بار در هر جاب، کش‌شده) ──
+      // فقط وقتی از نتایج دسته‌ای هیچ چیزی برای این رسانه نرسید؛ کوئری‌های
+      // اختصاصی per-source سهمیه موتورها را می‌سوزانند و اجرا نمی‌شوند.
+      if (!job.stopped && rawCount === 0 && Date.now() - started <= JOB_MAX_MS[req.mode]) {
+        const shared = await getSharedNews(source.language);
+        if (shared) {
+          st.status = 'searching';
           publish(job, { type: 'source', status: { ...st } });
-
-          for (const r of results) {
-            if (job.stopped) break;
-            const url = r.url?.trim();
-            const title = (r.title || '').trim();
-            if (!url || !title) continue;
-            if (seenUrls.has(url)) continue;
-            seenUrls.add(url);
-            rawCount++;
-            const ok = await processRawItem({
-              source,
-              url,
-              title,
-              content: r.content,
-              engine: r.engine || 'unknown',
-              publishedDate: r.publishedDate ?? null,
-              pubdate: r.pubdate,
-              thumbnail: r.thumbnail || r.img_src || null,
-            });
-            if (ok) accepted++;
-          }
-          // توقف در صورت کاهش شدید نتایج تازه
-          if (pageno === 1 && results.length < 5) break;
+          const r3 = await routeResults(source, shared.results ?? [], seenUrls, false);
+          rawCount += r3.raw;
+          accepted += r3.accepted;
         }
-        if (job.stopped) break;
       }
 
       // ── مکمل RSS برای رسانه‌های ایرانی ──

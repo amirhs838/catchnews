@@ -69,7 +69,8 @@ export const SOURCES: SourceDef[] = [
     nameFa: 'اکونومیک تایمز',
     nameEn: 'The Economic Times',
     domain: 'economictimes.indiatimes.com',
-    altDomains: ['m.economictimes.com'],
+    // همه بخش‌های عمودی خبری ET (cfo. / chemicals. / energy. / retail. / …)
+    altDomains: ['m.economictimes.com', '*.economictimes.indiatimes.com'],
     language: 'en',
     category: 'economy',
     allowedPaths: [],
@@ -94,7 +95,12 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.wsj.com'],
     language: 'en',
     category: 'economy',
-    allowedPaths: ['/articles', '/livecoverage'],
+    allowedPaths: [
+      '/articles', '/livecoverage', '/news',
+      '/finance', '/business', '/markets', '/economy', '/tech', '/politics',
+      '/world-news', '/us-news', '/opinion', '/science', '/lifestyle', '/style',
+      '/real-estate', '/video',
+    ],
     freeAccess: false,
   },
   {
@@ -128,7 +134,7 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.reuters.com'],
     language: 'en',
     category: 'general',
-    allowedPaths: ['/world', '/business', '/markets', '/energy', '/commodities', '/sustainability', '/technology', '/legal'],
+    allowedPaths: ['/world', '/business', '/markets', '/energy', '/commodities', '/sustainability', '/technology', '/legal', '/commentary'],
     freeAccess: true,
   },
   {
@@ -241,15 +247,24 @@ export function getEnabledSources(): SourceDef[] {
 /**
  * اعتبارسنجی دامنه هر نتیجه در Backend
  * هیچ نتیجه‌ای خارج از دامنه‌های مجاز پذیرفته نمی‌شود.
+ * altDomains با پیشوند «*.» یعنی همه زیردامنه‌های آن پسوند مجازند.
  */
 export function validateDomain(source: SourceDef, hostname: string, pathname: string): boolean {
   const host = hostname.toLowerCase().replace(/^www\./, '');
-  const allowedHosts = new Set<string>();
-  allowedHosts.add(source.domain.replace(/^www\./, '').toLowerCase());
-  for (const alt of source.altDomains) {
-    allowedHosts.add(alt.replace(/^www\./, '').toLowerCase());
+  const base = source.domain.replace(/^www\./, '').toLowerCase();
+  let hostOk = host === base;
+  if (!hostOk) {
+    for (const alt of source.altDomains) {
+      const a = alt.replace(/^www\./, '').toLowerCase();
+      if (a.startsWith('*.')) {
+        if (host.endsWith('.' + a.slice(2))) { hostOk = true; break; }
+      } else if (host === a) {
+        hostOk = true;
+        break;
+      }
+    }
   }
-  if (!allowedHosts.has(host)) return false;
+  if (!hostOk) return false;
 
   // مسیرهای مجاز (اگر تعریف شده باشند)
   if (source.allowedPaths.length > 0) {
