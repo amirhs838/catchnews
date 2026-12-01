@@ -82,14 +82,11 @@ export interface DateCheck {
 
 /** آیا خبر در بازه قرار می‌گیرد؟
  * قوانین:
- * - بازه‌های ساعتی فقط اخبار با زمان دقیق معتبر را می‌پذیرند؛
- *   اما وقتی SearXNG با فیلتر زمانی (day/week/…) نتیجه را پیش‌فیلتر کرده،
- *   به فیلتر موتور اعتماد می‌شود (رسانه‌های خارجی بدون RSS اغلب هیچ تاریخی
- *   قابل استخراج ندارند و رد کامل آن‌ها یعنی خالی شدن نتایج رسانه‌های خارجی).
+ * - بازه‌های ساعتی فقط اخبار با زمان دقیق معتبر را می‌پذیرند.
  * - اخبار فقط-روز در بازه‌های روزانه قابل ارزیابی‌اند.
- * - اخبار بدون تاریخ معتبر فقط در بازه «تمام زمان‌ها» یا با تأیید فیلتر موتور پذیرفته می‌شوند.
+ * - اخبار بدون تاریخ معتبر فقط در بازه «تمام زمان‌ها» نمایش داده می‌شوند.
  */
-export function isInRange(item: DateCheck, range: AbsoluteRange, rangeId: string, enginePreFiltered = false): boolean {
+export function isInRange(item: DateCheck, range: AbsoluteRange, rangeId: string): boolean {
   const def = getRangeDef(rangeId);
   const hourly = def.durationMs !== null && (def.durationMs ?? 0) <= 48 * 3600_000 && !def.special;
 
@@ -99,15 +96,7 @@ export function isInRange(item: DateCheck, range: AbsoluteRange, rangeId: string
     return true;
   }
   if (item.dateOnly) {
-    if (hourly && !enginePreFiltered) {
-      // بازه ساعتی بدون تأیید فیلتر موتور:
-      // در بازه‌های ≥۲۴ ساعته (h24/h48) هر خبرِ «امروز» قطعاً داخل بازه است
-      // (شروعِ امروز حداکثر ۲۴ ساعت پیش بوده)؛ فقط روزهای قبل نیاز به تأیید دارد.
-      const dur = def.durationMs ?? 0;
-      if (dur < 24 * 3600_000) return false;
-      const todayDay = dayKeyOf(new Date());
-      if (item.dateOnly !== todayDay) return false;
-    }
+    if (hourly) return false; // قرارگیری در بازه ساعتی قابل تأیید نیست
     // تبدیل مرزهای بازه به روز (وقت تهران) برای اخبار فقط-روز
     if (range.start) {
       const startDay = dayKeyOf(range.start);
@@ -120,8 +109,7 @@ export function isInRange(item: DateCheck, range: AbsoluteRange, rangeId: string
     }
     return true;
   }
-  // بدون تاریخ معتبر: فقط با فیلتر زمانی موتور جست‌وجو یا در بازه «تمام زمان‌ها»
-  if (item.precision === 'engine') return enginePreFiltered;
+  // بدون تاریخ معتبر
   return def.special === 'all';
 }
 
