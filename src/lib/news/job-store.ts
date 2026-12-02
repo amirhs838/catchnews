@@ -20,8 +20,17 @@ export interface RunningJob {
 }
 
 const MAX_FINISHED_JOBS = 12;
-const jobs = new Map<string, RunningJob>();
-const finishedOrder: string[] = [];
+// رجیستری روی globalThis نگه داشته می‌شود تا در Dev (HMR/Turbopack) که هر Route
+// ممکن است نمونه مستقل از این ماژول داشته باشد، همه Routeها به یک Map مشترک
+// دسترسی داشته باشند و SSE حتماً job ساخته‌شده را پیدا کند.
+interface JobStoreRegistry {
+  jobs: Map<string, RunningJob>;
+  finishedOrder: string[];
+}
+const g = globalThis as unknown as { __newsJobRegistry?: JobStoreRegistry };
+const registry: JobStoreRegistry = (g.__newsJobRegistry ??= { jobs: new Map<string, RunningJob>(), finishedOrder: [] });
+const jobs = registry.jobs;
+const finishedOrder = registry.finishedOrder;
 
 export function createJob(id: string, request: SearchRequest): RunningJob {
   const emitter = new EventEmitter();
