@@ -1,7 +1,8 @@
 #!/bin/bash
 # SearXNG runner — auto-restart on crash
-# نصب داخل پروژه تا پس از ری‌استارت محیط باقی بماند
-BASE=/home/z/my-project/mini-services/searxng
+# مسیر پروژه به‌صورت خودکار از محل اسکریپت تشخیص داده می‌شود (قابل استفاده روی هر سرور)
+SELF=$(readlink -f "$0")
+BASE=$(dirname "$SELF")
 PY="$BASE/.venv/bin/python"
 export SEARXNG_SETTINGS_PATH="$BASE/etc/settings.yml"
 export PYTHONPATH="$BASE/searxng-src"

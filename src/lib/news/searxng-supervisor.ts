@@ -4,12 +4,13 @@
 // - اگر پورت ۸۸۸۸ پاسخگو نباشد، runner را به‌صورت detached اجرا می‌کند
 // - هر ۶۰ ثانیه سلامت را بررسی و در صورت نیاز دوباره بالا می‌آورد
 // - نصب داخل پوشه پروژه است تا پس از ری‌استارت محیط باقی بماند
+// - مسیر نصب با SEARXNG_BASE_DIR قابل تغییر است (دیپلوی روی هر سروری)
 // ─────────────────────────────────────────────────────────────
 
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 
-const BASE = '/home/z/my-project/mini-services/searxng';
+const BASE = process.env.SEARXNG_BASE_DIR || '/home/z/my-project/mini-services/searxng';
 const RUNNER = `${BASE}/run.sh`;
 const LOG = `${BASE}/searxng.log`;
 const HEALTH_URL = 'http://127.0.0.1:8888/';
