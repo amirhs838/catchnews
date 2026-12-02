@@ -62,4 +62,4 @@ server.log
 mini-services/searxng/searxng-src
 mini-services/searxng/.venv
 mini-services/searxng/searxng.log
-.env*
+.env*agent-ctx/
