@@ -52,3 +52,14 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# runtime / local-only
+/db/
+/tool-results/
+/upload/
+/download/
+.zscripts/dev.pid
+mini-services/searxng/searxng-src
+mini-services/searxng/.venv
+mini-services/searxng/searxng.log
+.env*
