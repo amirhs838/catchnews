@@ -1,14 +1,17 @@
 #!/bin/bash
 # SearXNG runner — auto-restart on crash
-PY=/home/z/searxng-venv/bin/python
-export SEARXNG_SETTINGS_PATH=/home/z/my-project/mini-services/searxng/etc/settings.yml
-export PYTHONPATH=/home/z/searxng-src
+# نصب داخل پروژه تا پس از ری‌استارت محیط باقی بماند
+BASE=/home/z/my-project/mini-services/searxng
+PY="$BASE/.venv/bin/python"
+export SEARXNG_SETTINGS_PATH="$BASE/etc/settings.yml"
+export PYTHONPATH="$BASE/searxng-src"
 export SEARXNG_CONTACT_URL="mailto:admin@localhost"
 export SEARXNG_BASE_URL="http://127.0.0.1:8888/"
+export PATH="$BASE/.venv/bin:$PATH"
 
 while true; do
-  cd /home/z/searxng-src
-  "$PY" -m searx.webapp >> /home/z/my-project/mini-services/searxng/searxng.log 2>&1
-  echo "[$(date)] searxng exited — restarting in 3s" >> /home/z/my-project/mini-services/searxng/searxng.log
+  cd "$BASE/searxng-src"
+  "$PY" -m searx.webapp >> "$BASE/searxng.log" 2>&1
+  echo "[$(date)] searxng exited — restarting in 3s" >> "$BASE/searxng.log"
   sleep 3
 done
