@@ -10,6 +10,7 @@ import { LatestNewsCard } from '@/components/news/latest-news-card';
 import { SourceStatusStrip } from '@/components/news/source-status-strip';
 import { NewsList } from '@/components/news/news-list';
 import { HistoryDialog, SavedDialog, MonitorDialog, SettingsDialog } from '@/components/news/dialogs';
+import { TelegramDialog, AiDialog, EditorialQueueDialog } from '@/components/news/editorial-dialogs';
 import { useNewsSearch } from '@/hooks/use-news-search';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -44,6 +45,9 @@ export default function Home() {
   const [savedOpen, setSavedOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [telegramOpen, setTelegramOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [editorialOpen, setEditorialOpen] = useState(false);
   const lastRequestRef = useRef<SearchPanelValue | null>(null);
   const startedRef = useRef<number | null>(null);
 
@@ -202,6 +206,9 @@ export default function Home() {
         onOpenSaved={() => setSavedOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenMonitor={() => setMonitorOpen(true)}
+        onOpenTelegram={() => setTelegramOpen(true)}
+        onOpenAi={() => setAiOpen(true)}
+        onOpenEditorial={() => setEditorialOpen(true)}
         savedCount={savedCount}
       />
 
@@ -301,6 +308,9 @@ export default function Home() {
       <SavedDialog open={savedOpen} onOpenChange={setSavedOpen} savedCount={savedCount} onChanged={loadSavedCount} />
       <MonitorDialog open={monitorOpen} onOpenChange={setMonitorOpen} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <TelegramDialog open={telegramOpen} onOpenChange={setTelegramOpen} />
+      <AiDialog open={aiOpen} onOpenChange={setAiOpen} />
+      <EditorialQueueDialog open={editorialOpen} onOpenChange={setEditorialOpen} />
     </div>
   );
 }

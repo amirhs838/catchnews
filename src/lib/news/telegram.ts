@@ -1,0 +1,244 @@
+// ─────────────────────────────────────────────────────────────
+// Telegram Bot API — ماژول مستقل اتصال به تلگرام
+// کلید ربات فقط در Backend (دیتابیس) نگهداری می‌شود و هرگز
+// به Frontend/Log ارسال نمی‌گردد.
+// مستندات: https://core.telegram.org/bots/api
+// ─────────────────────────────────────────────────────────────
+
+import { db } from '@/lib/db';
+import { formatJalaliDate, formatTehranTime } from './time';
+import type { ArticleDTO } from './types';
+
+const API_BASE = 'https://api.telegram.org';
+
+export interface TelegramSettingsData {
+  botToken: string;
+  chatId: string;
+  threadId: number | null;
+  groupName: string;
+  allowedUserIds: number[];
+  autoSend: boolean;
+  status: string;
+  statusMessage: string;
+}
+
+export function maskToken(token: string): string {
+  if (!token) return '';
+  if (token.length <= 12) return '••••';
+  return `${token.slice(0, 6)}••••••${token.slice(-4)}`;
+}
+
+export async function getTelegramSettings(): Promise<TelegramSettingsData> {
+  const row = await db.telegramSettings.findUnique({ where: { id: 1 } });
+  if (!row) {
+    const created = await db.telegramSettings.create({ data: { id: 1 } });
+    return {
+      botToken: '',
+      chatId: '',
+      threadId: null,
+      groupName: '',
+      allowedUserIds: [],
+      autoSend: true,
+      status: 'untested',
+      statusMessage: '',
+      ...strip(created),
+    };
+  }
+  return strip(row);
+}
+
+function strip(row: {
+  botToken: string;
+  chatId: string;
+  threadId: number | null;
+  groupName: string;
+  allowedUserIds: string;
+  autoSend: boolean;
+  status: string;
+  statusMessage: string;
+}): TelegramSettingsData {
+  let ids: number[] = [];
+  try {
+    ids = JSON.parse(row.allowedUserIds || '[]');
+  } catch {
+    ids = [];
+  }
+  return {
+    botToken: row.botToken,
+    chatId: row.chatId,
+    threadId: row.threadId,
+    groupName: row.groupName,
+    allowedUserIds: ids,
+    autoSend: row.autoSend,
+    status: row.status,
+    statusMessage: row.statusMessage,
+  };
+}
+
+export class TelegramError extends Error {
+  code: number;
+  description: string;
+  constructor(code: number, description: string) {
+    super(`Telegram ${code}: ${description}`);
+    this.code = code;
+    this.description = description;
+  }
+}
+
+/** فراخوانی امن متدهای Bot API — بدون ثبت توکن در لاگ */
+export async function callTelegram<T = unknown>(
+  method: string,
+  payload: Record<string, unknown>,
+  timeoutMs = 30000,
+): Promise<T> {
+  const { botToken } = await getTelegramSettings();
+  if (!botToken) throw new TelegramError(0, 'توکن ربات تنظیم نشده است');
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}/bot${botToken}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const data = (await res.json().catch(() => null)) as { ok: boolean; result?: T; error_code?: number; description?: string } | null;
+    if (!data) throw new TelegramError(res.status, 'پاسخ نامعتبر از تلگرام');
+    if (!data.ok) throw new TelegramError(data.error_code ?? res.status, data.description ?? 'خطای ناشناخته');
+    return data.result as T;
+  } catch (e) {
+    if (e instanceof TelegramError) throw e;
+    if ((e as Error).name === 'AbortError') throw new TelegramError(0, 'timeout');
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export interface TelegramMessage {
+  message_id: number;
+  chat: { id: number };
+}
+
+export async function sendMessage(
+  chatId: string,
+  text: string,
+  opts: { replyMarkup?: unknown; threadId?: number | null; replyTo?: number | null } = {},
+): Promise<TelegramMessage> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: false,
+  };
+  if (opts.replyMarkup) payload.reply_markup = opts.replyMarkup;
+  if (opts.threadId) payload.message_thread_id = opts.threadId;
+  if (opts.replyTo) payload.reply_to_message_id = opts.replyTo;
+  return callTelegram<TelegramMessage>('sendMessage', payload);
+}
+
+export async function editMessageText(
+  chatId: string,
+  messageId: number,
+  text: string,
+  opts: { replyMarkup?: unknown } = {},
+): Promise<unknown> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+  };
+  if (opts.replyMarkup) payload.reply_markup = opts.replyMarkup;
+  return callTelegram('editMessageText', payload);
+}
+
+export async function answerCallbackQuery(id: string, text: string, showAlert = false): Promise<void> {
+  await callTelegram('answerCallbackQuery', { callback_query_id: id, text, show_alert: showAlert });
+}
+
+export async function sendDocument(
+  chatId: string,
+  fileName: string,
+  content: string,
+  caption: string,
+  opts: { threadId?: number | null; replyTo?: number | null } = {},
+): Promise<TelegramMessage> {
+  const { botToken } = await getTelegramSettings();
+  if (!botToken) throw new TelegramError(0, 'توکن ربات تنظیم نشده است');
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  if (opts.threadId) form.append('message_thread_id', String(opts.threadId));
+  if (opts.replyTo) form.append('reply_to_message_id', String(opts.replyTo));
+  form.append('caption', caption);
+  const blob = new Blob([content], { type: 'text/plain; charset=utf-8' });
+  form.append('document', blob, fileName);
+  const res = await fetch(`${API_BASE}/bot${botToken}/sendDocument`, { method: 'POST', body: form });
+  const data = (await res.json().catch(() => null)) as { ok: boolean; result?: TelegramMessage; description?: string } | null;
+  if (!data?.ok) throw new TelegramError(data ? res.status : 0, data?.description ?? 'ارسال فایل ناموفق بود');
+  return data.result as TelegramMessage;
+}
+
+export interface TelegramUpdate {
+  update_id: number;
+  callback_query?: {
+    id: string;
+    from: { id: number; first_name?: string };
+    data?: string;
+    message?: { message_id: number; chat: { id: number } };
+  };
+}
+
+/** Long Polling — فقط یک مصرف‌کننده (حلقه سرور) */
+export async function getUpdates(offset: number | null, timeoutSec = 0): Promise<TelegramUpdate[]> {
+  const payload: Record<string, unknown> = { allowed_updates: ['callback_query'] };
+  if (offset) payload.offset = offset;
+  const result = await callTelegram<TelegramUpdate[]>('getUpdates', payload, (timeoutSec + 15) * 1000);
+  return result ?? [];
+}
+
+export async function getMe(): Promise<{ id: number; username: string }> {
+  return callTelegram<{ id: number; username: string }>('getMe', {});
+}
+
+// ─── قالب پیام اولیه خبر (مطابق استاندارد تحریریه) ────────────
+
+const escapeHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function buildArticleMessage(article: ArticleDTO, keywords: string[]): string {
+  const kw = keywords.join(' | ');
+  const sourceName = article.language === 'en' ? article.sourceNameEn || article.sourceName : article.sourceName;
+  const pub = article.publishedAtUtc ? new Date(article.publishedAtUtc) : null;
+  const dateFa = pub ? formatJalaliDate(pub) : '—';
+  const timeFa = pub ? `${formatTehranTime(pub)} به وقت تهران` : '—';
+  const lead = (article.description || '').trim() || 'لید در دسترس نیست';
+
+  const lines = [
+    `🔍 <b>کلمه کلیدی:</b> ${escapeHtml(kw)}`,
+    `📰 <b>منبع:</b> ${escapeHtml(sourceName)}`,
+    `📅 <b>تاریخ انتشار:</b> ${dateFa}`,
+    `⏰ <b>ساعت انتشار:</b> ${timeFa}`,
+    ``,
+    `<b>تیتر:</b>`,
+    escapeHtml(article.titleOriginal),
+    ``,
+    `<b>لید:</b>`,
+    escapeHtml(lead),
+    ``,
+    `🔗 <a href="${article.canonicalUrl || article.url}">لینک خبر</a>`,
+  ];
+  return lines.join('\n');
+}
+
+export function approveKeyboard(deliveryId: number) {
+  return {
+    inline_keyboard: [
+      [
+        { text: '✅ قبول', callback_data: `ed:${deliveryId}:a` },
+        { text: '❌ رد', callback_data: `ed:${deliveryId}:r` },
+      ],
+    ],
+  };
+}

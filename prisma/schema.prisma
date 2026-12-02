@@ -52,6 +52,7 @@ model Article {
   retrievedAt         DateTime?
   savedRef            SavedArticle?
   discoveries         ArticleDiscovery[]
+  deliveries          TelegramDelivery[]
 }
 
 model ArticleDiscovery {
@@ -117,14 +118,136 @@ model SavedArticle {
 
 // ─── Keyword monitoring ───────────────────────────────────────
 model MonitoredKeyword {
-  id          Int       @id @default(autoincrement())
-  faKeyword   String?
-  enKeyword   String?
-  intervalMin Int       @default(30)
-  active      Boolean   @default(true)
-  lastRunAt   DateTime?
-  lastResult  String? // JSON summary of last run
-  createdAt   DateTime  @default(now())
+  id            Int       @id @default(autoincrement())
+  name          String    @default("")
+  faKeyword     String?
+  enKeyword     String?
+  faSynonyms    String    @default("")
+  enSynonyms    String    @default("")
+  exclude       String    @default("")
+  timeRange     String    @default("h24")
+  sources       String    @default("[]") // JSON array of source ids
+  intervalMin   Int       @default(15) // فاصله دستی انتخابی کاربر (۱..۱۴۴۰ دقیقه)
+  telegramSend  Boolean   @default(true) // ارسال خودکار به تلگرام
+  threadId      Int?      // Telegram Message Thread ID در صورت استفاده از Topics
+  baselineDone  Boolean   @default(false) // بار اول فقط Baseline ثبت می‌شود
+  overlapMin    Int       @default(30) // پنجره هم‌پوشان برای جبران تأخیر ایندکس
+  active        Boolean   @default(true)
+  lastRunAt     DateTime?
+  lastResult    String?   // JSON summary of last run
+  createdAt     DateTime  @default(now())
+  deliveries    TelegramDelivery[]
+}
+
+// ─── Telegram integration ─────────────────────────────────────
+model TelegramSettings {
+  id             Int      @id @default(1) // رکورد یگانه
+  botToken       String   @default("") // فقط Backend
+  chatId         String   @default("")
+  threadId       Int?
+  groupName      String   @default("")
+  allowedUserIds String   @default("[]") // JSON array of numeric telegram user ids
+  autoSend       Boolean  @default(true)
+  status         String   @default("untested") // untested | ok | error
+  statusMessage  String   @default("")
+  updatedAt      DateTime @updatedAt
+}
+
+model TelegramDelivery {
+  id            Int       @id @default(autoincrement())
+  articleId     Int
+  article       Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  monitorId     Int?
+  monitor       MonitoredKeyword? @relation(fields: [monitorId], references: [id], onDelete: SetNull)
+  chatId        String
+  threadId      Int?
+  messageId     Int?      // message_id تلگرام برای ویرایش/پاسخ
+  keywords      String    @default("[]") // JSON array — همه کلمات مطابق‌شده
+  state         String    @default("SENT_TO_TELEGRAM") // SENT_TO_TELEGRAM | PENDING_REVIEW | APPROVED | REJECTED | QUEUED_FOR_AI | AI_PROCESSING | EDITORIAL_REVIEW | QUALITY_CHECK | EDITORIAL_HOLD | FILE_GENERATED | DELIVERED | FAILED
+  statusNote    String    @default("")
+  approvedBy    Int?
+  rejectedBy    Int?
+  decidedAt     DateTime?
+  sentAt        DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+  editorialJobs EditorialJob[]
+  outputs       EditorialOutput[]
+
+  @@index([articleId])
+  @@index([state])
+  @@unique([articleId, chatId]) // یک خبر فقط یک‌بار به هر گروه ارسال می‌شود
+}
+
+// ─── Editorial pipeline ───────────────────────────────────────
+model EditorialJob {
+  id             Int       @id @default(autoincrement())
+  deliveryId     Int
+  delivery       TelegramDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  idempotencyKey String    @unique // جلوگیری از پردازش تکراری
+  state          String    @default("QUEUED_FOR_AI") // QUEUED_FOR_AI | AI_PROCESSING | QUALITY_CHECK | FILE_GENERATED | DELIVERED | FAILED | EDITORIAL_HOLD
+  attempts       Int       @default(0)
+  lastError      String?
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+}
+
+model EditorialOutput {
+  id           Int       @id @default(autoincrement())
+  deliveryId   Int
+  delivery     TelegramDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  fileName     String
+  fileContent  String    // متن کامل فایل TXT با UTF-8
+  qualityScore Int       @default(0)
+  aiJson       String    @default("{}") // خروجی ساختاریافته کامل مدل
+  createdAt    DateTime  @default(now())
+}
+
+// ─── AI (OpenRouter) ──────────────────────────────────────────
+model AiSettings {
+  id              Int     @id @default(1)
+  apiKey          String  @default("") // فقط Backend
+  modelId         String  @default("")
+  fallbackModelId String  @default("")
+  temperature     Float   @default(0.3)
+  maxTokens       Int     @default(2500)
+  timeoutMs       Int     @default(120000)
+  retries         Int     @default(2)
+  dailyCapUsd     Float   @default(5)
+  monthlyCapUsd   Float   @default(50)
+  updatedAt       DateTime @updatedAt
+}
+
+model AiUsageLog {
+  id           Int      @id @default(autoincrement())
+  articleId    Int?
+  model        String
+  requests     Int      @default(1)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  totalTokens  Int      @default(0)
+  costUsd      Float    @default(0)
+  durationMs   Int      @default(0)
+  status       String   @default("ok") // ok | error | retry
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ─── Editorial prompt versioning + glossary ───────────────────
+model PromptVersion {
+  id        Int      @id @default(autoincrement())
+  version   Int
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model GlossaryItem {
+  id Int    @id @default(autoincrement())
+  en String
+  fa String
+
+  @@unique([en])
 }
 
 // ─── Rejected results (admin visibility) ──────────────────────

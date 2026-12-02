@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Radio, History, Settings, Satellite, Newspaper, Radar } from 'lucide-react';
+import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -12,10 +12,13 @@ interface HeaderBarProps {
   onOpenSaved: () => void;
   onOpenSettings: () => void;
   onOpenMonitor: () => void;
+  onOpenTelegram?: () => void;
+  onOpenAi?: () => void;
+  onOpenEditorial?: () => void;
   savedCount: number;
 }
 
-export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, savedCount }: HeaderBarProps) {
+export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, onOpenTelegram, onOpenAi, onOpenEditorial, savedCount }: HeaderBarProps) {
   const [now, setNow] = useState<Date | null>(null);
   const [engine, setEngine] = useState<{ ok: boolean; latencyMs: number } | null>(null);
 
@@ -106,6 +109,30 @@ export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMo
                 </Button>
               </TooltipTrigger>
               <TooltipContent>تاریخچه جست‌وجو</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={onOpenTelegram} aria-label="اتصال به تلگرام">
+                  <Send className="h-[18px] w-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>اتصال به تلگرام</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={onOpenAi} aria-label="تنظیمات هوش مصنوعی">
+                  <Bot className="h-[18px] w-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>تنظیمات هوش مصنوعی</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={onOpenEditorial} aria-label="صف تحریریه">
+                  <Inbox className="h-[18px] w-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>صف تحریریه</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
