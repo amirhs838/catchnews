@@ -165,8 +165,8 @@ model TelegramDelivery {
   keywords      String    @default("[]") // JSON array — همه کلمات مطابق‌شده
   state         String    @default("SENT_TO_TELEGRAM") // SENT_TO_TELEGRAM | PENDING_REVIEW | APPROVED | REJECTED | QUEUED_FOR_AI | AI_PROCESSING | EDITORIAL_REVIEW | QUALITY_CHECK | EDITORIAL_HOLD | FILE_GENERATED | DELIVERED | FAILED
   statusNote    String    @default("")
-  approvedBy    Int?
-  rejectedBy    Int?
+  approvedBy    String?
+  rejectedBy    String?
   decidedAt     DateTime?
   sentAt        DateTime  @default(now())
   createdAt     DateTime  @default(now())

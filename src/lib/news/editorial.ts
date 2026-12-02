@@ -100,7 +100,7 @@ async function rejectDelivery(ctx: CallbackContext): Promise<void> {
   // انتقال اتمیک وضعیت — اولین تصمیم معتبر نهایی است
   const updated = await db.telegramDelivery.updateMany({
     where: { id: delivery.id, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
-    data: { state: 'REJECTED', rejectedBy: ctx.fromId, decidedAt: new Date(), statusNote: 'رد شده توسط تحریریه' },
+    data: { state: 'REJECTED', rejectedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'رد شده توسط تحریریه' },
   });
   if (updated.count === 0) {
     await answerCallbackQuery(ctx.callbackId, 'تصمیم قبلاً توسط مدیر دیگری ثبت شده است');
@@ -129,7 +129,7 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
   // انتقال اتمیک به APPROVED
   const updated = await db.telegramDelivery.updateMany({
     where: { id: delivery.id, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
-    data: { state: 'APPROVED', approvedBy: ctx.fromId, decidedAt: new Date(), statusNote: 'تأیید شد؛ در صف پردازش تحریریه' },
+    data: { state: 'APPROVED', approvedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'تأیید شد؛ در صف پردازش تحریریه' },
   });
   if (updated.count === 0) {
     await answerCallbackQuery(ctx.callbackId, 'تصمیم قبلاً توسط مدیر دیگری ثبت شده است');
