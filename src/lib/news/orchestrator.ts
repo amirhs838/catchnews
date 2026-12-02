@@ -15,7 +15,7 @@ import { fetchSourceFeed } from './rss';
 import { translateKeyword } from './translate';
 import { resolveAbsoluteRange, isInRange, getRangeDef } from './timefilter';
 import { detectLanguage, normalizeText } from './normalize';
-import { toIsoDay, searxngTimeRangeFor, parseRelativeDate } from './time';
+import { toIsoDay, parseRelativeDate } from './time';
 import { db } from '@/lib/db';
 import type { SearchRequest, ArticleDTO, SourceStatus, StreamEvent } from './types';
 import { SOURCE_LOGO } from './logos';
@@ -121,7 +121,9 @@ async function runJob(job: RunningJob): Promise<void> {
   const req = job.request;
   const started = Date.now();
   const range = resolveAbsoluteRange(req.timeRange, req.customStart, req.customEnd);
-  const sxTimeRange = searxngTimeRangeFor(req.timeRange, range.start);
+  // پارامتر time_range به SearXNG ارسال نمی‌شود؛ موتورهای خبری (bing news) با این پارامتر
+  // خطای parsing می‌دهند. اعتبارسنجی بازه زمانی به‌صورت قطعی در Backend (isInRange) انجام می‌شود.
+  const sxTimeRange: 'day' | 'week' | 'month' | 'year' | null = null;
   const def = getRangeDef(req.timeRange);
   const hourly = (def.durationMs ?? Infinity) <= 48 * 3600_000 && !def.special;
 
