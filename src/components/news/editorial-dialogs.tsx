@@ -37,6 +37,7 @@ interface TelegramSettingsDTO {
   botTokenMasked: string;
   hasToken: boolean;
   chatId: string;
+  chatIds: string[];
   threadId: number | null;
   groupName: string;
   allowedUserIds: number[];
@@ -50,6 +51,7 @@ export function TelegramDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [meta, setMeta] = useState<TelegramSettingsDTO | null>(null);
   const [token, setToken] = useState('');
   const [chatId, setChatId] = useState('');
+  const [chatIds, setChatIds] = useState('');
   const [threadId, setThreadId] = useState('');
   const [groupName, setGroupName] = useState('');
   const [allowedUserIds, setAllowedUserIds] = useState('');
@@ -64,6 +66,7 @@ export function TelegramDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       .then((d: TelegramSettingsDTO) => {
         setMeta(d);
         setChatId(d.chatId ?? '');
+        setChatIds(Array.isArray(d.chatIds) && d.chatIds.length > 0 ? d.chatIds.join('\n') : '');
         setThreadId(d.threadId != null ? String(d.threadId) : '');
         setGroupName(d.groupName ?? '');
         setAllowedUserIds(Array.isArray(d.allowedUserIds) ? d.allowedUserIds.join(', ') : '');
@@ -82,6 +85,7 @@ export function TelegramDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     try {
       const payload: Record<string, unknown> = {
         chatId,
+        chatIds,
         threadId,
         groupName,
         allowedUserIds,
@@ -203,6 +207,20 @@ export function TelegramDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               />
             </div>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="tg-chats" className="text-[12px]">Chat ID های بیشتر (ارسال همزمان به چند نفر)</Label>
+            <Textarea
+              id="tg-chats"
+              dir="ltr"
+              value={chatIds}
+              onChange={(e) => setChatIds(e.target.value)}
+              placeholder={"هر خط یک Chat ID:\n123456789\n-1001234567890"}
+              className="min-h-[64px] bg-background text-left font-mono text-[12px]"
+            />
+            <p className="text-[10px] leading-4 text-muted-foreground">
+              هر خبر جدید به چت اصلی و همه این چت‌ها همزمان ارسال می‌شود؛ مالک هر چت می‌تواند روی خبر خودش تصمیم بگیرد. برای حذف، خط را پاک کنید.
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <Label htmlFor="tg-group" className="text-[12px]">نام گروه</Label>
@@ -215,13 +233,13 @@ export function TelegramDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tg-ids" className="text-[12px]">شناسه‌های عددی مجاز برای تأیید</Label>
+              <Label htmlFor="tg-ids" className="text-[12px]">شناسه‌های مجاز برای تأیید (اختیاری)</Label>
               <Input
                 id="tg-ids"
                 dir="ltr"
                 value={allowedUserIds}
                 onChange={(e) => setAllowedUserIds(e.target.value)}
-                placeholder="11111111, 22222222"
+                placeholder="خالی = مالک چت‌های مقصد"
                 className="h-9 bg-background text-left"
               />
             </div>

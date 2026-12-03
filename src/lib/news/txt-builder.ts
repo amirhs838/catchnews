@@ -35,107 +35,73 @@ export interface EditorialJson {
   };
 }
 
-const LINE = '==================================================';
 const DIV = '--------------------------------------------------';
 
-/** ساخت متن کامل فایل TXT */
+/** ساخت متن کامل فایل TXT — مطابق قالب قطعی بخش ۲۴ مسترپرامپت */
 export function buildTxtFile(ai: EditorialJson, matchedKeywords: string[]): string {
   const hasRo = !!ai.rotitle && ai.rotitle.trim().length > 0;
   const out: string[] = [];
 
-  out.push(LINE);
-  out.push('پترو تایمز | PetroTimes');
-  out.push(LINE);
-  out.push('');
-
   if (hasRo) {
     out.push('روتیتر:');
-    out.push('');
     out.push(ai.rotitle!.trim());
     out.push('');
   }
 
   out.push('تیتر:');
-  out.push('');
   out.push(ai.headline.trim());
   out.push('');
   out.push('لید:');
-  out.push('');
   out.push(ai.lead.trim());
-  out.push('');
-  out.push(DIV);
   out.push('');
   out.push('بدنه خبر:');
   out.push('');
   for (const block of ai.body) {
-    if (block.type === 'subheading') {
-      out.push(block.text.trim());
-      out.push('');
-    } else {
-      out.push(block.text.trim());
-      out.push('');
-    }
+    out.push(block.text.trim());
+    out.push('');
   }
-  out.push(DIV);
-  out.push('');
   out.push('کلمه کلیدی اصلی:');
-  out.push('');
-  out.push(ai.focus_keyword.trim());
+  out.push(ai.focus_keyword.trim() || '—');
   out.push('');
   out.push('کلمات کلیدی:');
-  out.push('');
   out.push([...new Set([...ai.keywords.map((k) => k.trim()), 'پترو تایمز', 'PetroTimes'])].join(', '));
   out.push('');
   out.push('برچسب‌ها:');
-  out.push('');
   out.push([...new Set([...ai.tags.map((t) => t.trim()), 'پترو تایمز', 'PetroTimes'])].join(', '));
   out.push('');
   out.push('متا تایتل:');
-  out.push('');
   out.push(ai.meta_title.trim());
   out.push('');
   out.push('متا دیسکریپشن:');
-  out.push('');
   out.push(ai.meta_description.trim());
   out.push('');
   out.push('نامک پیشنهادی:');
-  out.push('');
   out.push(ai.slug.trim());
   out.push('');
   out.push(DIV);
   out.push('');
-  out.push('اطلاعات منبع — مخصوص تحریریه');
+  out.push('اطلاعات منبع — مخصوص تحریریه:');
   out.push('');
   out.push('نام رسانه منبع:');
-  out.push('');
   out.push(ai.source_name || '—');
   out.push('');
   out.push('تیتر اصلی منبع:');
-  out.push('');
   out.push(ai.source_title || '—');
   out.push('');
   out.push('کلمه کلیدی پایش:');
-  out.push('');
   out.push(matchedKeywords.join(' | ') || '—');
   out.push('');
-  out.push('تاریخ انتشار منبع:');
-  out.push('');
-  out.push(ai.published_at_tehran || '—');
-  out.push('');
-  out.push('ساعت انتشار منبع به وقت تهران:');
-  out.push('');
-  out.push(ai.published_at_tehran?.match(/\d{2}:\d{2}/)?.[0] ?? '—');
+  out.push('تاریخ و ساعت انتشار به وقت تهران:');
+  out.push(ai.published_at_tehran?.trim() || 'ساعت انتشار در منبع درج نشده است');
   out.push('');
   out.push('لینک منبع:');
-  out.push('');
   out.push(ai.source_url || '—');
   out.push('');
-  out.push(LINE);
   return out.join('\n');
 }
 
-/** نام استاندارد فایل: PetroTimes_[Source]_[TehranDate]_[Time]_[ArticleID].txt */
-export async function buildFileName(articleId: number, sourceName: string, publishedAtUtc: string | null): Promise<string> {
+/** نام استاندارد فایل: PetroTimes_[Topic-slug]_[ArticleID].txt — نام فایل متناسب با موضوع خبر */
+export async function buildFileName(articleId: number, slug: string, sourceName: string, publishedAtUtc: string | null): Promise<string> {
   const pub = publishedAtUtc ? new Date(publishedAtUtc) : new Date();
   // تاریخ و ساعت تهران با ارقام لاتین (سازگار با نام فایل)
   const g = new Intl.DateTimeFormat('en-GB', {
@@ -150,7 +116,10 @@ export async function buildFileName(articleId: number, sourceName: string, publi
   const part = (t: string) => g.find((p) => p.type === t)?.value ?? '00';
   const dateStr = `${part('year')}-${part('month')}-${part('day')}`;
   const timeStr = `${part('hour')}${part('minute')}`;
-  const source = sourceName.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 24) || 'News';
+  // نامک انگلیسی (موضوع خبر) در اولویت؛ در نبود آن نام منبع
+  const topicBase = (slug || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+  const sourceBase = sourceName.replace(/[^a-zA-Z0-9]+/g, '').slice(0, 24);
+  const topic = topicBase || sourceBase || 'News';
   const artStr = String(articleId).padStart(5, '0');
-  return `PetroTimes_${source}_${dateStr}_${timeStr}_${artStr}.txt`;
+  return `PetroTimes_${topic}_${dateStr}_${timeStr}_${artStr}.txt`;
 }

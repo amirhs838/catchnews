@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getTelegramSettings, getMe } from '@/lib/news/telegram';
+import { getTelegramSettings, getMe, parseChatIds } from '@/lib/news/telegram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,7 @@ export async function GET() {
     botTokenMasked: s.botToken ? s.botToken.slice(0, 6) + '••••••' : '',
     hasToken: !!s.botToken,
     chatId: s.chatId,
+    chatIds: s.chatIds,
     threadId: s.threadId,
     groupName: s.groupName,
     allowedUserIds: s.allowedUserIds,
@@ -41,6 +42,11 @@ export async function POST(req: NextRequest) {
     const data: Record<string, unknown> = {};
     if (b.botToken !== undefined && String(b.botToken).trim() !== '') data.botToken = String(b.botToken).trim();
     if (b.chatId !== undefined) data.chatId = String(b.chatId).trim();
+    if (b.chatIds !== undefined) {
+      // ورودی می‌تواند آرایه یا رشته جدا‌شده با خط جدید/کاما باشد؛ چت اصلی خودکار حذف تکرار می‌شود
+      const raw = Array.isArray(b.chatIds) ? b.chatIds.map(String).join('\n') : String(b.chatIds);
+      data.chatIds = JSON.stringify(parseChatIds(raw));
+    }
     if (b.groupName !== undefined) data.groupName = String(b.groupName).slice(0, 120);
     if (b.autoSend !== undefined) data.autoSend = !!b.autoSend;
     if (b.threadId !== undefined) {

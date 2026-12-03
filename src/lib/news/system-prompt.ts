@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { db } from '@/lib/db';
+import { MASTER_PROMPT_V2 } from './master-prompt-v2';
 
 export const DEFAULT_PETROTIMES_PROMPT = `# SYSTEM PROMPT — PETROTIMES EDITORIAL DESK
 
@@ -91,10 +92,10 @@ export const DEFAULT_GLOSSARY: { en: string; fa: string }[] = [
   { en: 'Energy Transition', fa: 'گذار انرژی' },
 ];
 
-/** پرامپت فعال (آخرین نسخه ذخیره‌شده یا پیش‌فرض) */
+/** پرامپت فعال (آخرین نسخه ذخیره‌شده یا مسترپرامپت نسخه ۲ تحریریه) */
 export async function getActivePrompt(): Promise<string> {
   const latest = await db.promptVersion.findFirst({ orderBy: { version: 'desc' } });
-  return latest?.content ?? DEFAULT_PETROTIMES_PROMPT;
+  return latest?.content ?? MASTER_PROMPT_V2;
 }
 
 export async function savePromptVersion(content: string): Promise<number> {

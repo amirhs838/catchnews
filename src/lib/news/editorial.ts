@@ -13,6 +13,7 @@ import {
   buildArticleMessage,
   approveKeyboard,
   editMessageText,
+  getConfiguredChats,
   getTelegramSettings,
   sendDocument,
   sendMessage,
@@ -21,6 +22,8 @@ import { chatCompletion, getAiSettings, BudgetExceededError } from './openrouter
 import { getActivePrompt } from './system-prompt';
 import { buildTxtFile, buildFileName, type EditorialJson } from './txt-builder';
 import { formatJalaliDate, formatTehranTime } from './time';
+import { SOURCE_BY_ID } from './sources';
+import type { ArticleDTO } from './types';
 
 export type DeliveryState =
   | 'SENT_TO_TELEGRAM'
@@ -67,7 +70,19 @@ export async function handleTelegramCallback(raw: unknown): Promise<void> {
   };
 
   const settings = await getTelegramSettings();
-  if (!settings.allowedUserIds.includes(ctx.fromId)) {
+  // مجوز تصمیم‌گیری:
+  // ۱) اگر لیست سفید allowedUserIds تنظیم شده، فقط همان‌ها مجازند.
+  // ۲) اگر لیست سفید خالی است، مالک چت‌های تنظیم‌شده (همان chatIdهای مقصد) مجازند —
+  //    یعنی هر کسی که پیام خبر برایش ارسال شده می‌تواند روی خبر تصمیم بگیرد.
+  const numericChats = new Set(
+    getConfiguredChats(settings)
+      .map((c) => Number(c))
+      .filter((n) => Number.isFinite(n) && n !== 0),
+  );
+  const authorized =
+    settings.allowedUserIds.includes(ctx.fromId) ||
+    (settings.allowedUserIds.length === 0 && (numericChats.has(ctx.fromId) || numericChats.has(ctx.chatId)));
+  if (!authorized) {
     await answerCallbackQuery(ctx.callbackId, 'شما مجوز تصمیم‌گیری تحریریه را ندارید', true);
     return;
   }
@@ -81,7 +96,7 @@ export async function handleTelegramCallback(raw: unknown): Promise<void> {
   }
 }
 
-/** رد خبر — Atomic: فقط از وضعیت انتظار تصمیم */
+/** رد خبر — سطح مقاله: تصمیم برای همه چت‌ها اعمال می‌شود */
 async function rejectDelivery(ctx: CallbackContext): Promise<void> {
   const delivery = await db.telegramDelivery.findUnique({ where: { id: ctx.deliveryId }, include: { article: true } });
   if (!delivery) {
@@ -97,9 +112,9 @@ async function rejectDelivery(ctx: CallbackContext): Promise<void> {
     return;
   }
 
-  // انتقال اتمیک وضعیت — اولین تصمیم معتبر نهایی است
+  // انتقال اتمیک وضعیت همه ردیف‌های همین مقاله (همه چت‌ها) — اولین تصمیم معتبر نهایی است
   const updated = await db.telegramDelivery.updateMany({
-    where: { id: delivery.id, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
+    where: { articleId: delivery.articleId, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
     data: { state: 'REJECTED', rejectedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'رد شده توسط تحریریه' },
   });
   if (updated.count === 0) {
@@ -107,13 +122,17 @@ async function rejectDelivery(ctx: CallbackContext): Promise<void> {
     return;
   }
 
-  if (delivery.messageId) {
-    await editMessageText(delivery.chatId, delivery.messageId, buildArticleMessage(delivery.article as never, parseKw(delivery.keywords)) + '\n\n❌ <b>وضعیت: رد شده توسط تحریریه</b>').catch(() => {});
+  // به‌روزرسانی پیام خبر در همه چت‌هایی که هنوز پیام اصلی را دارند
+  const rows = await db.telegramDelivery.findMany({ where: { articleId: delivery.articleId, messageId: { not: null }, state: 'REJECTED' } });
+  for (const row of rows) {
+    await Promise.resolve()
+      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n❌ <b>وضعیت: رد شده توسط تحریریه</b>'))
+      .catch(() => {});
   }
   await answerCallbackQuery(ctx.callbackId, 'خبر رد شد');
 }
 
-/** قبول خبر → صف پردازش AI */
+/** قبول خبر → صف پردازش AI — سطح مقاله: برای همه چت‌ها تأیید می‌شود */
 async function approveDelivery(ctx: CallbackContext): Promise<void> {
   const delivery = await db.telegramDelivery.findUnique({ where: { id: ctx.deliveryId }, include: { article: true } });
   if (!delivery) {
@@ -122,35 +141,40 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
   }
   if (delivery.state !== 'SENT_TO_TELEGRAM' && delivery.state !== 'PENDING_REVIEW') {
     if (delivery.state === 'REJECTED') await answerCallbackQuery(ctx.callbackId, 'این خبر قبلاً رد شده است');
+    else if (['AI_PROCESSING', 'QUEUED_FOR_AI', 'APPROVED', 'FILE_GENERATED', 'EDITORIAL_REVIEW', 'QUALITY_CHECK'].includes(delivery.state)) await answerCallbackQuery(ctx.callbackId, 'این خبر قبلاً تأیید شده و در حال/در صف پردازش است');
     else await answerCallbackQuery(ctx.callbackId, `این خبر در وضعیت دیگری است (${delivery.state})`);
     return;
   }
 
-  // انتقال اتمیک به APPROVED
+  // انتقال اتمیک وضعیت همه ردیف‌های همین مقاله (همه چت‌ها) به APPROVED
   const updated = await db.telegramDelivery.updateMany({
-    where: { id: delivery.id, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
-    data: { state: 'APPROVED', approvedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'تأیید شد؛ در صف پردازش تحریریه' },
+    where: { articleId: delivery.articleId, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
+    data: { state: 'APPROVED', approvedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'تأیید شد؛ در صف بازنویسی تحریریه' },
   });
   if (updated.count === 0) {
     await answerCallbackQuery(ctx.callbackId, 'تصمیم قبلاً توسط مدیر دیگری ثبت شده است');
     return;
   }
 
-  // Job با کلید Idempotency — تکرار Callback پردازش تکراری نمی‌سازد
-  const key = `approve:${delivery.id}`;
+  // Job با کلید Idempotency سطح مقاله — هر خبر فقط یک‌بار بازنویسی می‌شود و فایل به همه چت‌ها می‌رود
+  const key = `article:${delivery.articleId}`;
   const job = await db.editorialJob.upsert({
     where: { idempotencyKey: key },
     create: { deliveryId: delivery.id, idempotencyKey: key, state: 'QUEUED_FOR_AI' },
     update: {},
   });
 
-  if (delivery.messageId) {
-    await editMessageText(delivery.chatId, delivery.messageId, buildArticleMessage(delivery.article as never, parseKw(delivery.keywords)) + '\n\n✅ <b>وضعیت: تأیید شد؛ در صف پردازش تحریریه</b>').catch(() => {});
+  // به‌روزرسانی پیام خبر در همه چت‌ها
+  const rows = await db.telegramDelivery.findMany({ where: { articleId: delivery.articleId, messageId: { not: null }, state: 'APPROVED' } });
+  for (const row of rows) {
+    await Promise.resolve()
+      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n✅ <b>وضعیت: تأیید شد — بازنویسی تحریریه آغاز شد</b>'))
+      .catch(() => {});
   }
-  await answerCallbackQuery(ctx.callbackId, 'خبر تأیید شد و وارد صف پردازش شد');
+  await answerCallbackQuery(ctx.callbackId, 'خبر تأیید شد؛ بازنویسی با هوش مصنوعی آغاز شد');
 
-  // پردازش غیرهمزمان (نتیجه بعداً به همان پیام پاسخ می‌شود)
-  void processEditorialJob(job.id, ctx.chatId ? delivery : delivery).catch(async (e) => {
+  // پردازش غیرهمزمان (نتیجه به همه چت‌ها ارسال می‌شود)
+  void processEditorialJob(job.id).catch(async (e) => {
     await db.editorialJob.update({ where: { id: job.id }, data: { state: 'FAILED', lastError: (e as Error).message } }).catch(() => {});
     await db.telegramDelivery.update({ where: { id: delivery.id }, data: { state: 'FAILED', statusNote: (e as Error).message } }).catch(() => {});
   });
@@ -162,6 +186,36 @@ function parseKw(json: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** ساخت DTO کامل مقاله از ردیف دیتابیس (ستون sourceName در Article نیست) */
+function toDto(article: {
+  fingerprint: string;
+  sourceId: string;
+  sourceDomain: string;
+  titleOriginal: string;
+  titlePersian: string | null;
+  description: string | null;
+  url: string;
+  canonicalUrl: string;
+  language: string;
+  publishedAtUtc: Date | null;
+}): ArticleDTO {
+  const src = SOURCE_BY_ID.get(article.sourceId);
+  return {
+    fingerprint: article.fingerprint,
+    sourceId: article.sourceId,
+    sourceName: src?.nameFa ?? article.sourceId,
+    sourceNameEn: src?.nameEn ?? article.sourceId,
+    sourceDomain: article.sourceDomain,
+    titleOriginal: article.titleOriginal,
+    titlePersian: article.titlePersian,
+    description: article.description,
+    url: article.url,
+    canonicalUrl: article.canonicalUrl,
+    language: article.language,
+    publishedAtUtc: article.publishedAtUtc?.toISOString() ?? null,
+  } as unknown as ArticleDTO;
 }
 
 // ─── Pipeline پردازش AI ──────────────────────────────────────
@@ -211,18 +265,54 @@ async function setDeliveryState(deliveryId: number, state: string, note: string)
   await db.telegramDelivery.update({ where: { id: deliveryId }, data: { state, statusNote: note } });
 }
 
-/** اجرای کامل پردازش خبر تأییدشده تا ارسال فایل TXT */
-export async function processEditorialJob(jobId: number, _ctx?: unknown): Promise<void> {
+/** قفل در-حافظه‌ای: جلوگیری از پردازش موازی همان job (کلیک + تیک) */
+const g = globalThis as unknown as { __petroEditorialProcessing?: Set<number> };
+const processingJobs = (g.__petroEditorialProcessing ??= new Set<number>());
+
+/** اجرای کامل پردازش خبر تأییدشده تا ارسال فایل TXT به همه چت‌های مقصد */
+export async function processEditorialJob(jobId: number): Promise<void> {
+  if (processingJobs.has(jobId)) return; // پردازش موازی ممنوع
+  processingJobs.add(jobId);
+  try {
+    await runEditorialJobInner(jobId);
+  } finally {
+    processingJobs.delete(jobId);
+  }
+}
+
+async function runEditorialJobInner(jobId: number): Promise<void> {
   const job = await db.editorialJob.findUnique({ where: { id: jobId } });
   if (!job || job.state !== 'QUEUED_FOR_AI') return; // Idempotent
 
-  const delivery = await db.telegramDelivery.findUnique({ where: { id: job.deliveryId }, include: { article: true } });
-  if (!delivery) return;
-  const article = delivery.article;
+  const primary = await db.telegramDelivery.findUnique({ where: { id: job.deliveryId }, include: { article: true } });
+  if (!primary) return;
+  const article = primary.article;
+  // همه ردیف‌های تحویل همین مقاله — در همه چت‌های مقصد
+  const deliveries = await db.telegramDelivery.findMany({ where: { articleId: primary.articleId } });
+
+  /** به‌روزرسانی پیام خبر در همه چت‌ها با پسوند وضعیت — خطای هر چت به بقیه آسیب نمی‌زند */
+  const editAll = (suffix: string): Promise<unknown> =>
+    Promise.all(
+      deliveries
+        .filter((d) => d.messageId)
+        .map((d) =>
+          Promise.resolve()
+            .then(() => editMessageText(d.chatId, d.messageId!, buildArticleMessage(toDto(article), parseKw(d.keywords)) + suffix))
+            .catch(() => {}),
+        ),
+    );
+
+  /** ارسال پیام وضعیت به همه چت‌های مقصد */
+  const sendAllStatus = (text: string): Promise<unknown> =>
+    Promise.all(deliveries.map((d) => sendMessage(d.chatId, text, { threadId: d.threadId, replyTo: d.messageId }).catch(() => {})));
+
+  /** وضعیت همه ردیف‌ها */
+  const setAllDeliveryState = (state: string, note: string): Promise<unknown> =>
+    Promise.all(deliveries.map((d) => setDeliveryState(d.id, state, note)));
 
   try {
     await setJobState(job.id, 'AI_PROCESSING');
-    await setDeliveryState(delivery.id, 'AI_PROCESSING', 'در حال پردازش هوش مصنوعی');
+    await setAllDeliveryState('AI_PROCESSING', 'در حال بازنویسی با هوش مصنوعی');
     await db.editorialJob.update({ where: { id: job.id }, data: { attempts: { increment: 1 } } });
 
     // ── فاز ۱: استخراج محتوای عمومی منبع (بدون هزینه) ──
@@ -233,10 +323,8 @@ export async function processEditorialJob(jobId: number, _ctx?: unknown): Promis
     const ai = await getAiSettings();
     if (!ai.apiKey || !ai.modelId) {
       await setJobState(job.id, 'FAILED', 'تنظیمات هوش مصنوعی کامل نیست');
-      await setDeliveryState(delivery.id, 'FAILED', 'تنظیمات هوش مصنوعی (کلید/مدل) کامل نیست — از پنل تنظیم کنید');
-      if (delivery.messageId) {
-        await editMessageText(delivery.chatId, delivery.messageId, buildArticleMessage(article as never, parseKw(delivery.keywords)) + '\n\n⚠️ <b>وضعیت: متوقف شد — تنظیمات هوش مصنوعی کامل نیست</b>').catch(() => {});
-      }
+      await setAllDeliveryState('FAILED', 'تنظیمات هوش مصنوعی (کلید/مدل) کامل نیست — از پنل تنظیم کنید');
+      await editAll('\n\n⚠️ <b>وضعیت: متوقف شد — تنظیمات هوش مصنوعی کامل نیست</b>');
       return;
     }
 
@@ -254,41 +342,59 @@ export async function processEditorialJob(jobId: number, _ctx?: unknown): Promis
       `- لینک: ${article.canonicalUrl || article.url}`,
       `- زمان انتشار (UTC): ${article.publishedAtUtc ?? 'نامشخص'}`,
       `- زمان انتشار تهران: ${tehranFull || 'نامشخص'}`,
-      `- کلمات کلیدی پایش: ${parseKw(delivery.keywords).join(' | ')}`,
+      `- کلمات کلیدی پایش: ${parseKw(primary.keywords).join(' | ')}`,
       ``,
       `## Schema خروجی الزامی`,
       JSON.stringify(EDITORIAL_SCHEMA, null, 1),
     ].join('\n');
 
-    let raw: string;
-    try {
-      const result = await chatCompletion(
-        [
-          { role: 'system', content: prompt },
-          { role: 'user', content: userPayload },
-        ],
-        { jsonSchema: EDITORIAL_SCHEMA, articleId: article.id },
-      );
-      raw = result.content;
-    } catch (e) {
-      if (e instanceof BudgetExceededError) {
-        // سقف مصرف — خبر در صف می‌ماند و پیام مناسب ارسال می‌شود
-        await setJobState(job.id, 'QUEUED_FOR_AI', e.message);
-        await setDeliveryState(delivery.id, 'APPROVED', `در صف پردازش — ${e.message}`);
-        if (delivery.chatId) {
-          await sendMessage(delivery.chatId, `⚠️ <b>سقف مصرف هوش مصنوعی تکمیل شده است</b>\n\nخبر «${escapeMini(article.titleOriginal)}» در صف باقی می‌ماند و پس از افزایش سقف پردازش می‌شود.\n\nدلیل: ${e.message}`, { threadId: delivery.threadId, replyTo: delivery.messageId }).catch(() => {});
+    // حداکثر ۲ تلاش: اگر کنترل کیفیت خروجی را رد کرد، با دستور اصلاحی دوباره فراخوانی می‌شود
+    let aiJson: EditorialJson | null = null;
+    let lastQa: QaResult = { passed: false, errors: ['پردازش انجام نشد'], score: 0 };
+    let lastParseError: string = '';
+    const baseMessages: { role: 'system' | 'user'; content: string }[] = [
+      { role: 'system', content: prompt },
+      { role: 'user', content: userPayload },
+    ];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      let rawOut: string;
+      try {
+        const result = await chatCompletion(
+          attempt === 1 ? baseMessages : [...baseMessages, { role: 'user', content: RETRY_INSTRUCTION(lastQa.errors) }],
+          { jsonSchema: EDITORIAL_SCHEMA, articleId: article.id },
+        );
+        rawOut = result.content;
+      } catch (e) {
+        if (e instanceof BudgetExceededError) {
+          // سقف مصرف — خبر در صف می‌ماند و پیام مناسب ارسال می‌شود
+          await setJobState(job.id, 'QUEUED_FOR_AI', e.message);
+          await setAllDeliveryState('APPROVED', `در صف پردازش — ${e.message}`);
+          await sendAllStatus(`⚠️ <b>سقف مصرف هوش مصنوعی تکمیل شده است</b>\n\nخبر «${escapeMini(article.titleOriginal)}» در صف باقی می‌ماند و پس از افزایش سقف پردازش می‌شود.\n\nدلیل: ${escapeMini(e.message)}`);
+          return;
         }
-        return;
+        throw e;
       }
-      throw e;
+
+      let candidate: EditorialJson;
+      try {
+        candidate = parseEditorialJson(rawOut);
+      } catch (e) {
+        lastParseError = (e as Error).message;
+        lastQa = { passed: false, errors: [`خروجی نامعتبر مدل: ${lastParseError}`], score: 0 };
+        continue; // تلاش مجدد
+      }
+      ensureBrand(candidate);
+      if (candidate.editorial_status !== 'ready') {
+        aiJson = candidate; // hold / insufficient_source — بدون نیاز به کنترل کیفیت
+        break;
+      }
+      lastQa = runQualityChecks(candidate);
+      aiJson = candidate;
+      if (lastQa.passed) break;
     }
 
-    // ── فاز ۳: اعتبارسنجی خروجی JSON ──
-    let aiJson: EditorialJson;
-    try {
-      aiJson = parseEditorialJson(raw);
-    } catch (e) {
-      throw new Error(`خروجی نامعتبر مدل: ${(e as Error).message}`);
+    if (!aiJson) {
+      throw new Error(`خروجی نامعتبر مدل پس از دو تلاش: ${lastParseError || lastQa.errors.join('؛ ')}`);
     }
 
     // ── فاز ۴: وضعیت‌های سیاست تحریریه ──
@@ -296,50 +402,38 @@ export async function processEditorialJob(jobId: number, _ctx?: unknown): Promis
       const reason = aiJson.editorial_reason || 'بدون دلیل مشخص';
       if (aiJson.editorial_status === 'hold') {
         await setJobState(job.id, 'EDITORIAL_HOLD', reason);
-        await setDeliveryState(delivery.id, 'EDITORIAL_HOLD', `متوقف — ${reason}`);
-        await sendMessage(
-          delivery.chatId,
-          `⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(reason)}\nوضعیت: متوقف‌شده به دلیل سیاست محتوایی پتروتایمز.`,
-          { threadId: delivery.threadId, replyTo: delivery.messageId },
-        ).catch(() => {});
+        await setAllDeliveryState('EDITORIAL_HOLD', `متوقف — ${reason}`);
+        await sendAllStatus(`⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(reason)}\nوضعیت: متوقف‌شده به دلیل سیاست محتوایی پتروتایمز.`);
         return;
       }
       // insufficient_source
       await setJobState(job.id, 'EDITORIAL_REVIEW', reason);
-      await setDeliveryState(delivery.id, 'EDITORIAL_REVIEW', `نیازمند بررسی منبع — ${reason}`);
-      await sendMessage(
-        delivery.chatId,
-        `⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(reason)}\nوضعیت: متوقف‌شده — اطلاعات کافی برای تدوین مستقل در دسترس نیست.`,
-        { threadId: delivery.threadId, replyTo: delivery.messageId },
-      ).catch(() => {});
+      await setAllDeliveryState('EDITORIAL_REVIEW', `نیازمند بررسی منبع — ${reason}`);
+      await sendAllStatus(`⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(reason)}\nوضعیت: متوقف‌شده — اطلاعات کافی برای تدوین مستقل در دسترس نیست.`);
       return;
     }
 
-    // ── فاز ۵: کنترل کیفیت قطعی (کد) + امتیازدهی ──
-    const qa = runQualityChecks(aiJson);
-    if (!qa.passed) {
+    // ── فاز ۵: کنترل کیفیت قطعی (کد) + امتیازدهی — نتیجه از حلقه تلاش مجدد ──
+    const qa = aiJson.editorial_status === 'ready' ? runQualityChecks(aiJson) : lastQa;
+    if (aiJson.editorial_status === 'ready' && !qa.passed) {
       await setJobState(job.id, 'QUALITY_CHECK', qa.errors.join(' | '));
-      await setDeliveryState(delivery.id, 'EDITORIAL_HOLD', `کنترل کیفیت رد کرد — ${qa.errors.join(' | ')}`);
-      await sendMessage(
-        delivery.chatId,
-        `⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(qa.errors.join('؛ '))}\nوضعیت: متوقف‌شده در کنترل کیفیت.`,
-        { threadId: delivery.threadId, replyTo: delivery.messageId },
-      ).catch(() => {});
+      await setAllDeliveryState('EDITORIAL_HOLD', `کنترل کیفیت رد کرد — ${qa.errors.join(' | ')}`);
+      await sendAllStatus(`⚠️ <b>این خبر نیازمند بررسی مجدد تحریریه است.</b>\n\nمنبع: ${article.sourceId}\nدلیل: ${escapeMini(qa.errors.join('؛ '))}\nوضعیت: متوقف‌شده در کنترل کیفیت.`);
       return;
     }
 
-    // ── فاز ۶: تولید و ارسال فایل TXT ──
+    // ── فاز ۶: تولید و ارسال فایل TXT به همه چت‌های مقصد ──
     await setJobState(job.id, 'FILE_GENERATED');
-    await setDeliveryState(delivery.id, 'FILE_GENERATED', 'فایل تولید شد');
+    await setAllDeliveryState('FILE_GENERATED', 'فایل تولید شد');
     aiJson.published_at_tehran = tehranFull;
     aiJson.published_at_utc = article.publishedAtUtc ?? '';
-    aiJson.monitor_keywords = parseKw(delivery.keywords);
-    const fileName = await buildFileName(article.id, aiJson.source_name || article.sourceId, article.publishedAtUtc);
-    const fileContent = buildTxtFile(aiJson, parseKw(delivery.keywords));
+    aiJson.monitor_keywords = parseKw(primary.keywords);
+    const fileName = await buildFileName(article.id, aiJson.slug || '', aiJson.source_name || article.sourceId, article.publishedAtUtc);
+    const fileContent = buildTxtFile(aiJson, parseKw(primary.keywords));
 
     await db.editorialOutput.create({
       data: {
-        deliveryId: delivery.id,
+        deliveryId: primary.id,
         fileName,
         fileContent,
         qualityScore: qa.score,
@@ -350,34 +444,79 @@ export async function processEditorialJob(jobId: number, _ctx?: unknown): Promis
     const caption = [
       'نسخه نهایی خبر پتروتایمز آماده بررسی است.',
       `منبع: ${aiJson.source_name || article.sourceId}`,
-      `کلمه کلیدی: ${parseKw(delivery.keywords).join(' | ')}`,
+      `کلمه کلیدی: ${parseKw(primary.keywords).join(' | ')}`,
       `تیتر نهایی: ${aiJson.headline}`,
       'وضعیت: کنترل کیفیت انجام شد',
       'فایل TXT شامل متن خبر و تمامی اطلاعات سئوی محتوایی است.',
     ].join('\n');
 
-    const sent = await sendDocument(delivery.chatId, fileName, fileContent, caption, { threadId: delivery.threadId, replyTo: delivery.messageId });
+    // ارسال فایل به همه چت‌ها + به‌روزرسانی وضعیت هر ردیف
+    await editAll('\n\n✅ <b>وضعیت: پردازش تکمیل شد — فایل نسخه نهایی ارسال شد</b>');
+    for (const d of deliveries) {
+      try {
+        await sendDocument(d.chatId, fileName, fileContent, caption, { threadId: d.threadId, replyTo: d.messageId });
+        await db.telegramDelivery.update({ where: { id: d.id }, data: { state: 'DELIVERED', statusNote: 'فایل نسخه نهایی ارسال شد' } });
+      } catch (e) {
+        await db.telegramDelivery.update({ where: { id: d.id }, data: { state: 'FAILED', statusNote: `ارسال فایل: ${(e as Error).message.slice(0, 160)}` } }).catch(() => {});
+      }
+    }
 
     await db.editorialJob.update({ where: { id: job.id }, data: { state: 'DELIVERED', finishedAt: new Date() } });
-    await db.telegramDelivery.update({
-      where: { id: delivery.id },
-      data: { state: 'DELIVERED', statusNote: 'پردازش تکمیل شد', messageId: sent.message_id ?? delivery.messageId },
-    });
-    if (delivery.messageId) {
-      await editMessageText(delivery.chatId, delivery.messageId, buildArticleMessage(article as never, parseKw(delivery.keywords)) + '\n\n✅ <b>وضعیت: پردازش تکمیل شد</b>').catch(() => {});
-    }
   } catch (e) {
     const msg = (e as Error).message || 'خطای پردازش';
+    console.error('[editorial] job failed', jobId, msg);
     await db.editorialJob.update({ where: { id: job.id }, data: { state: 'FAILED', lastError: msg, finishedAt: new Date() } });
-    await db.telegramDelivery.update({ where: { id: delivery.id }, data: { state: 'FAILED', statusNote: msg } });
-    if (delivery.chatId && delivery.messageId) {
-      await editMessageText(delivery.chatId, delivery.messageId, buildArticleMessage(article as never, parseKw(delivery.keywords)) + `\n\n⚠️ <b>وضعیت: خطا در پردازش</b>\n${escapeMini(msg)}`).catch(() => {});
-    }
+    await setAllDeliveryState('FAILED', msg);
+    await editAll(`\n\n⚠️ <b>وضعیت: خطا در پردازش</b>\n${escapeMini(msg)}`);
   }
 }
 
 function escapeMini(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** تضمین برند پترو تایمز در کلمات کلیدی و برچسب‌ها (الزام بخش ۱۸ و ۱۹ مسترپرامپت) — ضد خطا با خروجی ناقص مدل */
+function ensureBrand(ai: EditorialJson): void {
+  const brand = ['پترو تایمز', 'PetroTimes'];
+  const toList = (v: unknown): string[] =>
+    Array.isArray(v)
+      ? v.map((x) => (typeof x === 'string' ? x : String(x ?? ''))).filter((x) => x.trim().length > 0)
+      : typeof v === 'string' && v.trim().length > 0
+        ? v.split(/[,،;؛]+/).map((x) => x.trim()).filter(Boolean)
+        : [];
+  ai.keywords = [...new Set([...toList(ai.keywords), ...brand])];
+  ai.tags = [...new Set([...toList(ai.tags), ...brand])];
+  // نرمال‌سازی فیلدهای متنی که مدل ممکن است null/عدد برگرداند
+  ai.headline = String(ai.headline ?? '').trim();
+  ai.lead = String(ai.lead ?? '').trim();
+  ai.focus_keyword = String(ai.focus_keyword ?? '').trim();
+  ai.meta_title = String(ai.meta_title ?? '').trim();
+  ai.meta_description = String(ai.meta_description ?? '').trim();
+  ai.slug = String(ai.slug ?? '').trim();
+  ai.source_name = String(ai.source_name ?? '').trim();
+  ai.source_title = String(ai.source_title ?? '').trim();
+  ai.source_url = String(ai.source_url ?? '').trim();
+  ai.body = Array.isArray(ai.body)
+    ? ai.body
+        .filter((b) => b && typeof b === 'object')
+        .map((b) => ({ type: b.type === 'subheading' ? 'subheading' as const : 'paragraph' as const, text: String(b.text ?? '').trim() }))
+        .filter((b) => b.text.length > 0)
+    : [];
+  ai.editorial_reason = ai.editorial_reason ? String(ai.editorial_reason) : null;
+}
+
+/** دستور اصلاحی برای تلاش دوم */
+function RETRY_INSTRUCTION(errors: string[]): string {
+  return [
+    'خروجی قبلی از کنترل کیفیت سردبیری رد شد. دلایل:',
+    errors.join('؛ '),
+    '',
+    'دوباره و این‌بار کامل مطابق دستورالعمل تولید کن:',
+    '- بدنه خبر باید همه محورها، جزئیات، اعداد و اظهارات منبع را با پاراگراف‌های کامل پوشش دهد (حداقل ۳ بلوک پاراگراف یا با میان‌تیترها مطابق بخش ۱۳ و ۱۴).',
+    '- هیچ اطلاعاتی خلاصه یا حذف نشود (بخش ۳).',
+    '- کلمات کلیدی ۸ تا ۱۵ مورد و برچسب‌ها ۵ تا ۱۰ مورد باشد و دو عبارت «پترو تایمز» و «PetroTimes» در انتهای هر دو فهرست باشد.',
+    'فقط و فقط یک JSON معتبر مطابق Schema برگردان.',
+  ].join('\n');
 }
 
 /** استخراج و پارس JSON خروجی مدل (با تحمل Markdown) */

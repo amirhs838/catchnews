@@ -14,6 +14,7 @@ const API_BASE = 'https://api.telegram.org';
 export interface TelegramSettingsData {
   botToken: string;
   chatId: string;
+  chatIds: string[]; // چت‌آیدی‌های اضافی — اخبار به همه همزمان ارسال می‌شود
   threadId: number | null;
   groupName: string;
   allowedUserIds: number[];
@@ -35,6 +36,7 @@ export async function getTelegramSettings(): Promise<TelegramSettingsData> {
     return {
       botToken: '',
       chatId: '',
+      chatIds: [],
       threadId: null,
       groupName: '',
       allowedUserIds: [],
@@ -50,6 +52,7 @@ export async function getTelegramSettings(): Promise<TelegramSettingsData> {
 function strip(row: {
   botToken: string;
   chatId: string;
+  chatIds: string;
   threadId: number | null;
   groupName: string;
   allowedUserIds: string;
@@ -66,6 +69,7 @@ function strip(row: {
   return {
     botToken: row.botToken,
     chatId: row.chatId,
+    chatIds: parseChatIds(row.chatIds),
     threadId: row.threadId,
     groupName: row.groupName,
     allowedUserIds: ids,
@@ -73,6 +77,26 @@ function strip(row: {
     status: row.status,
     statusMessage: row.statusMessage,
   };
+}
+
+/** پارس لیست چت‌آیدی‌های اضافی (عددی یا @channel) — ورودی: JSON array یا رشته جدا‌شده */
+export function parseChatIds(raw: string | null | undefined): string[] {
+  const s = String(raw ?? '').trim();
+  let parsed: unknown = null;
+  if (s.startsWith('[') || s.startsWith('"')) {
+    try {
+      parsed = JSON.parse(s);
+    } catch {
+      parsed = null;
+    }
+  }
+  const parts = Array.isArray(parsed) ? parsed.map((c) => String(c)) : s.split(/[\s,،;؛]+/);
+  return [...new Set(parts.map((c) => c.trim()).filter(Boolean))];
+}
+
+/** همه چت‌های مقصد (چت اصلی + چت‌های اضافی، بدون تکرار) */
+export function getConfiguredChats(settings: Pick<TelegramSettingsData, 'chatId' | 'chatIds'>): string[] {
+  return [...new Set([settings.chatId, ...(settings.chatIds ?? [])].map((c) => String(c).trim()).filter(Boolean))];
 }
 
 export class TelegramError extends Error {

@@ -143,7 +143,8 @@ model MonitoredKeyword {
 model TelegramSettings {
   id             Int      @id @default(1) // رکورد یگانه
   botToken       String   @default("") // فقط Backend
-  chatId         String   @default("")
+  chatId         String   @default("") // چت اصلی (مالک)
+  chatIds        String   @default("[]") // چت‌آیدی‌های اضافی برای ارسال همزمان اخبار (JSON array)
   threadId       Int?
   groupName      String   @default("")
   allowedUserIds String   @default("[]") // JSON array of numeric telegram user ids
