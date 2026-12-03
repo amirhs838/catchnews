@@ -11,6 +11,7 @@ import { SourceStatusStrip } from '@/components/news/source-status-strip';
 import { NewsList } from '@/components/news/news-list';
 import { HistoryDialog, SavedDialog, MonitorDialog, SettingsDialog } from '@/components/news/dialogs';
 import { TelegramDialog, AiDialog, EditorialQueueDialog } from '@/components/news/editorial-dialogs';
+import { SourceDialog } from '@/components/news/source-dialog';
 import { useNewsSearch } from '@/hooks/use-news-search';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -48,6 +49,7 @@ export default function Home() {
   const [telegramOpen, setTelegramOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [editorialOpen, setEditorialOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const lastRequestRef = useRef<SearchPanelValue | null>(null);
   const startedRef = useRef<number | null>(null);
 
@@ -209,6 +211,7 @@ export default function Home() {
         onOpenTelegram={() => setTelegramOpen(true)}
         onOpenAi={() => setAiOpen(true)}
         onOpenEditorial={() => setEditorialOpen(true)}
+        onOpenSources={() => setSourcesOpen(true)}
         savedCount={savedCount}
       />
 
@@ -311,6 +314,20 @@ export default function Home() {
       <TelegramDialog open={telegramOpen} onOpenChange={setTelegramOpen} />
       <AiDialog open={aiOpen} onOpenChange={setAiOpen} />
       <EditorialQueueDialog open={editorialOpen} onOpenChange={setEditorialOpen} />
+      <SourceDialog
+        open={sourcesOpen}
+        onOpenChange={setSourcesOpen}
+        onChanged={() => {
+          fetch('/api/sources')
+            .then((r) => r.json())
+            .then((d) => {
+              const rows: SourceRow[] = d.sources ?? [];
+              setAllSources(rows);
+              setSelectedSources((prev) => prev.filter((id) => rows.some((r) => r.id === id && r.enabled)));
+            })
+            .catch(() => {});
+        }}
+      />
     </div>
   );
 }

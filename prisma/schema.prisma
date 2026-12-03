@@ -20,6 +20,8 @@ model Source {
   logo         String    @default("")
   enabled      Boolean   @default(true)
   freeAccess   Boolean   @default(true) // known publicly free outlet
+  rssUrl       String? // RSS/Atom feed of the outlet — optional supplement for custom sources
+  custom       Boolean   @default(false) // true = added by user via UI (removable)
   lastStatus   String?
   lastOkAt     DateTime?
   createdAt    DateTime  @default(now())

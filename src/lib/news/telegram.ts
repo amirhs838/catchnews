@@ -231,6 +231,10 @@ export async function getMe(): Promise<{ id: number; username: string }> {
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** تبدیل ارقام لاتین به فارسی برای پیام‌ها */
+const toPersianDigits = (s: string | number): string =>
+  String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+
 export function buildArticleMessage(article: ArticleDTO, keywords: string[]): string {
   const kw = keywords.join(' | ');
   const sourceName = article.language === 'en' ? article.sourceNameEn || article.sourceName : article.sourceName;
@@ -265,4 +269,55 @@ export function approveKeyboard(deliveryId: number) {
       ],
     ],
   };
+}
+
+// ─── پیام گروهی (Digest) ─────────────────────────────────────
+// وقتی تعداد خبرهای یک تیک زیاد است، به‌جای یک پیام برای هر خبر،
+// ۲ یا ۳ خبر در یک پیام ارسال می‌شود؛ هر خبر دکمه تأیید/رد خودش
+// را دارد و تصمیم سردبیر همانند حالت تک‌خبری پردازش می‌شود.
+
+export interface DigestEntry {
+  deliveryId: number;
+  article: ArticleDTO;
+  keywords: string[];
+}
+
+/** یک بخش خبری داخل پیام گروهی */
+function digestEntryBlock(entry: DigestEntry, index: number): string {
+  const a = entry.article;
+  const pub = a.publishedAtUtc ? new Date(a.publishedAtUtc) : null;
+  const timeFa = pub ? `${formatJalaliDate(pub)} ${formatTehranTime(pub)}` : '—';
+  const sourceName = a.language === 'en' ? a.sourceNameEn || a.sourceName : a.sourceName;
+  const lead = (a.description || '').trim().slice(0, 220);
+  const lines = [
+    `<b>📰 خبر ${toPersianDigits(index + 1)}</b> — ${escapeHtml(sourceName)} | 🕒 ${timeFa}`,
+    `<b><a href="${a.canonicalUrl || a.url}">${escapeHtml(a.titleOriginal)}</a></b>`,
+    lead ? escapeHtml(lead) : '',
+    `🏷 ${escapeHtml(entry.keywords.join(' | '))}`,
+  ];
+  return lines.filter((l) => l !== '').join('\n');
+}
+
+/**
+ * ساخت متن + کیبورد پیام گروهی برای ۲ یا ۳ خبر.
+ * هر خبر یک ردیف دکمه مستقل دارد (callback_data همان ed:<deliveryId>:a/r).
+ */
+export function buildDigestMessage(entries: DigestEntry[]): {
+  text: string;
+  keyboard: { inline_keyboard: { text: string; callback_data: string }[][] };
+} {
+  const header = `<b>🧾 دسته خبری (${toPersianDigits(entries.length)} خبر)</b>`;
+  const blocks: string[] = [header];
+  const keyboard: { text: string; callback_data: string }[][] = [];
+  entries.forEach((e, i) => {
+    blocks.push(digestEntryBlock(e, i));
+    blocks.push('────────────');
+    keyboard.push([
+      { text: `✅ قبول خبر ${toPersianDigits(i + 1)}`, callback_data: `ed:${e.deliveryId}:a` },
+      { text: `❌ رد خبر ${toPersianDigits(i + 1)}`, callback_data: `ed:${e.deliveryId}:r` },
+    ]);
+  });
+  // خط جداکننده آخر حذف می‌شود
+  if (blocks.length > 1 && blocks[blocks.length - 1] === '────────────') blocks.pop();
+  return { text: blocks.join('\n'), keyboard: { inline_keyboard: keyboard } };
 }

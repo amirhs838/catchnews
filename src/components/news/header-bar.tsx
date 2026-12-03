@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox } from 'lucide-react';
+import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox, Globe2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -15,10 +15,11 @@ interface HeaderBarProps {
   onOpenTelegram?: () => void;
   onOpenAi?: () => void;
   onOpenEditorial?: () => void;
+  onOpenSources?: () => void;
   savedCount: number;
 }
 
-export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, onOpenTelegram, onOpenAi, onOpenEditorial, savedCount }: HeaderBarProps) {
+export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, onOpenTelegram, onOpenAi, onOpenEditorial, onOpenSources, savedCount }: HeaderBarProps) {
   const [now, setNow] = useState<Date | null>(null);
   const [engine, setEngine] = useState<{ ok: boolean; latencyMs: number } | null>(null);
 
@@ -133,6 +134,14 @@ export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMo
                 </Button>
               </TooltipTrigger>
               <TooltipContent>صف تحریریه</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={onOpenSources} aria-label="مدیریت رسانه‌ها">
+                  <Globe2 className="h-[18px] w-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>مدیریت رسانه‌ها (افزودن/حذف)</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>

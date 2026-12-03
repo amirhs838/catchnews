@@ -10,7 +10,7 @@
 import { db } from '@/lib/db';
 import { startSearch } from './orchestrator';
 import { getJob } from './job-store';
-import { getTelegramSettings, getConfiguredChats, sendMessage, buildArticleMessage, approveKeyboard, getUpdates } from './telegram';
+import { getTelegramSettings, getConfiguredChats, sendMessage, buildArticleMessage, approveKeyboard, getUpdates, buildDigestMessage, type DigestEntry } from './telegram';
 import { handleTelegramCallback, processEditorialJob } from './editorial';
 import { articleMatchesKeywords } from './keyword-match';
 import { SOURCE_BY_ID } from './sources';
@@ -26,6 +26,10 @@ const MAX_TELEGRAM_SENDS_PER_TICK = 12; // حداکثر خبر جدید ارسا
 // حداقل پنجره جست‌وجو ۲۴ ساعت است (مطابق Baseline h24)؛ حذف تکرار توسط
 // TelegramDelivery (unique per article+chat) انجام می‌شود، پس پنجره پهن امن است.
 const ENGINE_LAG_COMPENSATION_MIN = 1440; // دقیقه — ۲۴ ساعت
+// ارسال گروهی: وقتی خبرهای یک تیک از حد آستانه بیشتر شد، هر پیام
+// ۲ یا ۳ خبر را با هم می‌فرستد تا تعداد پیام‌ها منفجر نشود
+const DIGEST_THRESHOLD = 6; // بیش از ۶ خبر در یک تیک → پیام گروهی
+const DIGEST_BATCH_SIZE = 3; // هر پیام گروهی حداکثر ۳ خبر
 
 interface SchedulerState {
   timer?: ReturnType<typeof setInterval>;
@@ -264,7 +268,9 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   return { rawCount: results.length, newCount: matched.length, sentCount, baseline };
 }
 
-/** ارسال اخبار جدید به همه چت‌های مقصد — یک خبر با چند کلمه فقط یک‌بار با همه کلمات */
+/** ارسال اخبار جدید به همه چت‌های مقصد — یک خبر با چند کلمه فقط یک‌بار با همه کلمات
+ *  اگر تعداد خبرهای تیک از آستانه بگذرد، پیام‌ها گروهی ارسال می‌شوند:
+ *  هر پیام ۲ یا ۳ خبر دارد و هر خبر دکمه تأیید/رد مستقل خودش را دارد. */
 async function deliverNewArticles(
   m: { id: number },
   matched: { articleId: number; keywords: string[] }[],
@@ -279,21 +285,20 @@ async function deliverNewArticles(
   }
 
   const chats = getConfiguredChats(settings);
-  let sent = 0; // شمارنده مقاله‌ها (هر مقاله به همه چت‌ها می‌رود)
-  for (const [articleId, kwSet] of byArticle) {
-    if (sent >= MAX_TELEGRAM_SENDS_PER_TICK) break;
-    const keywords = [...kwSet];
-    const article = await db.article.findUnique({ where: { id: articleId } });
-    if (!article) continue;
+  const deliveredIds = new Set<number>(); // مقاله‌هایی که این تیک برای حداقل یک چت رفتند
+  let totalSent = 0;
 
-    let deliveredToAny = false;
-    for (const chat of chats) {
-      // ردِ قبلی → دوباره ارسال نمی‌شود؛ ارسال قبلی → تکرار نمی‌شود (per chat)
+  for (const chat of chats) {
+    // لیست خبرهای در انتظار این چت (بدون تکرار ارسال قبلی)
+    const pending: PreparedArticle[] = [];
+    for (const [articleId, kwSet] of byArticle) {
+      if (pending.length + deliveredIds.size >= MAX_TELEGRAM_SENDS_PER_TICK) break;
+      const article = await db.article.findUnique({ where: { id: articleId } });
+      if (!article) continue;
       const existing = await db.telegramDelivery.findUnique({
         where: { articleId_chatId: { articleId, chatId: chat } },
       });
-      if (existing && existing.state !== 'FAILED') continue;
-
+      if (existing && existing.state !== 'FAILED') continue; // قبلاً رفته یا رد شده
       const dto = {
         fingerprint: article.fingerprint,
         sourceId: article.sourceId,
@@ -308,44 +313,110 @@ async function deliverNewArticles(
         language: article.language,
         publishedAtUtc: article.publishedAtUtc?.toISOString() ?? null,
       } as unknown as ArticleDTO;
+      pending.push({ articleId, keywords: [...kwSet], article, existing, dto });
+    }
+    if (pending.length === 0) continue;
 
-      let deliveryRow = existing;
-      try {
-        if (!deliveryRow) {
-          deliveryRow = await db.telegramDelivery.create({
-            data: { articleId, monitorId: m.id, chatId: chat, threadId: settings.threadId, keywords: JSON.stringify(keywords), state: 'QUEUED_FOR_TELEGRAM' },
-          });
+    if (pending.length > DIGEST_THRESHOLD) {
+      // ── ارسال گروهی: هر پیام حداکثر ۳ خبر با دکمه مستقل برای هر خبر ──
+      for (let i = 0; i < pending.length; i += DIGEST_BATCH_SIZE) {
+        const batch = pending.slice(i, i + DIGEST_BATCH_SIZE);
+        const okIds = await sendDigestBatch(chat, batch, m.id, settings);
+        for (const id of okIds) {
+          if (!deliveredIds.has(id)) {
+            deliveredIds.add(id);
+            totalSent++;
+          }
         }
-        const msg = await sendMessage(
-          chat,
-          buildArticleMessage(dto, keywords),
-          { replyMarkup: approveKeyboard(deliveryRow.id), threadId: settings.threadId, replyTo: null },
-        );
-        await db.telegramDelivery.update({
-          where: { id: deliveryRow.id },
-          data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'در انتظار تصمیم تحریریه' },
-        });
-        deliveredToAny = true;
-      } catch (e) {
-        // خطای موقت/دائمی یک چت — بقیه چت‌ها بدون وقفه ادامه می‌دهند
-        // ردیف ممکن است همین حالا ساخته شده باشد → با id به‌روزرسانی می‌شود
-        const note = (e as Error).message.slice(0, 180);
-        if (deliveryRow?.id) {
-          await db.telegramDelivery.update({
-            where: { id: deliveryRow.id },
-            data: { state: 'FAILED', statusNote: note },
-          }).catch(() => {});
-        } else if (existing) {
-          await db.telegramDelivery.update({
-            where: { id: existing.id },
-            data: { state: 'FAILED', statusNote: note },
-          }).catch(() => {});
+      }
+    } else {
+      // ── ارسال تک‌خبری (رفتار قبلی) ──
+      for (const p of pending) {
+        const ok = await sendSingleArticle(chat, p, m.id, settings);
+        if (ok && !deliveredIds.has(p.articleId)) {
+          deliveredIds.add(p.articleId);
+          totalSent++;
         }
       }
     }
-    if (deliveredToAny) sent++;
   }
-  return sent;
+  return totalSent;
+}
+
+interface PreparedArticle {
+  articleId: number;
+  keywords: string[];
+  article: { id: number };
+  existing: { id: number; state: string } | null;
+  dto: ArticleDTO;
+}
+
+/** ارسال یک خبر با پیام مستقل + دکمه تأیید/رد */
+async function sendSingleArticle(chat: string, p: PreparedArticle, monitorId: number, settings: { threadId: number | null }): Promise<boolean> {
+  let deliveryRow = p.existing;
+  try {
+    if (!deliveryRow) {
+      deliveryRow = await db.telegramDelivery.create({
+        data: { articleId: p.articleId, monitorId, chatId: chat, threadId: settings.threadId, keywords: JSON.stringify(p.keywords), state: 'QUEUED_FOR_TELEGRAM' },
+      });
+    }
+    const msg = await sendMessage(
+      chat,
+      buildArticleMessage(p.dto, p.keywords),
+      { replyMarkup: approveKeyboard(deliveryRow.id), threadId: settings.threadId, replyTo: null },
+    );
+    await db.telegramDelivery.update({
+      where: { id: deliveryRow.id },
+      data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'در انتظار تصمیم تحریریه' },
+    });
+    return true;
+  } catch (e) {
+    // خطای موقت/دائمی یک چت — بقیه بدون وقفه ادامه می‌دهند
+    const note = (e as Error).message.slice(0, 180);
+    const id = deliveryRow?.id ?? p.existing?.id;
+    if (id) {
+      await db.telegramDelivery.update({ where: { id }, data: { state: 'FAILED', statusNote: note } }).catch(() => {});
+    }
+    return false;
+  }
+}
+
+/** ارسال دسته‌ای ۲-۳ خبری در یک پیام — هر خبر با دکمه‌های خودش */
+async function sendDigestBatch(
+  chat: string,
+  batch: PreparedArticle[],
+  monitorId: number,
+  settings: { threadId: number | null },
+): Promise<number[]> {
+  const entries: DigestEntry[] = [];
+  const rows: { id: number }[] = [];
+  for (const p of batch) {
+    let row = p.existing;
+    if (!row) {
+      row = await db.telegramDelivery.create({
+        data: { articleId: p.articleId, monitorId, chatId: chat, threadId: settings.threadId, keywords: JSON.stringify(p.keywords), state: 'QUEUED_FOR_TELEGRAM' },
+      });
+    }
+    rows.push({ id: row.id });
+    entries.push({ deliveryId: row.id, article: p.dto, keywords: p.keywords });
+  }
+  try {
+    const { text, keyboard } = buildDigestMessage(entries);
+    const msg = await sendMessage(chat, text, { replyMarkup: keyboard, threadId: settings.threadId, replyTo: null });
+    for (const r of rows) {
+      await db.telegramDelivery.update({
+        where: { id: r.id },
+        data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'دسته خبری — در انتظار تصمیم تحریریه' },
+      }).catch(() => {});
+    }
+    return batch.map((p) => p.articleId);
+  } catch (e) {
+    const note = (e as Error).message.slice(0, 180);
+    for (const r of rows) {
+      await db.telegramDelivery.update({ where: { id: r.id }, data: { state: 'FAILED', statusNote: note } }).catch(() => {});
+    }
+    return [];
+  }
 }
 
 function sourceNameFa(id: string): string {

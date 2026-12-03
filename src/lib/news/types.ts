@@ -15,6 +15,12 @@ export interface SourceDef {
   category: SourceCategory;
   allowedPaths: string[];
   freeAccess: boolean;
+  /** فید RSS/Atom اختیاری رسانه — مکمل جست‌وجو، نه تنها مسیر */
+  rssUrl?: string | null;
+  /** رسانه‌ای که کاربر از طریق پنل اضافه کرده است */
+  custom?: boolean;
+  /** وضعیت فعال/غیرفعال از دیتابیس — false یعنی از جست‌وجو حذف می‌شود */
+  enabled?: boolean;
 }
 
 export type SourceRunStatus =

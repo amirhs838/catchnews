@@ -5,13 +5,14 @@
 // ─────────────────────────────────────────────────────────────
 
 import { createJob, getJob, emit, finishJob, stopJob, publish, type RunningJob } from './job-store';
-import { SOURCES, SOURCE_BY_ID, validateDomain, type SourceDef } from './sources';
+import { validateDomain, SOURCE_FEEDS, type SourceDef } from './sources';
+import { getActiveSources } from './source-registry';
 import { buildQueryForSource, relevanceKeywords, excludedTerms } from './query-builder';
 import { searxngSearch, type SearxngResult } from './searxng-client';
 import { resolveWithoutFetch, resolveWithMetadata, fetchDateFromMetadata } from './date-resolver';
 import { scoreRelevance } from './relevance';
 import { canonicalizeUrl, Deduplicator } from './dedup';
-import { fetchSourceFeed, fetchForeignNewsRss } from './rss';
+import { fetchRssFeed, fetchForeignNewsRss, fetchNewsSitemap } from './rss';
 import { translateKeyword } from './translate';
 import { resolveAbsoluteRange, isInRange, getRangeDef } from './timefilter';
 import { detectLanguage, normalizeText } from './normalize';
@@ -72,8 +73,8 @@ function articleDto(
 }
 
 export async function startSearch(request: SearchRequest): Promise<{ jobId: string; job: RunningJob }> {
-  // انتخاب رسانه‌ها
-  const enabled = SOURCES;
+  // انتخاب رسانه‌ها: رجیستری کامل (داخلی + سفارشی) با اعمال وضعیت فعال
+  const enabled = await getActiveSources();
   let selected = request.sources.length > 0 ? enabled.filter((s) => request.sources.includes(s.id)) : enabled;
   if (selected.length === 0) selected = enabled;
   const request2: SearchRequest = { ...request, sources: selected.map((s) => s.id) };
@@ -120,6 +121,8 @@ export async function startSearch(request: SearchRequest): Promise<{ jobId: stri
 async function runJob(job: RunningJob): Promise<void> {
   const req = job.request;
   const started = Date.now();
+  // فهرست قطعی رسانه‌های این job — از خودِ request (که startSearch پر کرده) + رجیستری
+  const jobSources = (await getActiveSources()).filter((s) => req.sources.includes(s.id));
   const range = resolveAbsoluteRange(req.timeRange, req.customStart, req.customEnd);
   // پارامتر time_range به SearXNG ارسال نمی‌شود؛ موتورهای خبری (bing news) با این پارامتر
   // خطای parsing می‌دهند. اعتبارسنجی بازه زمانی به‌صورت قطعی در Backend (isInRange) انجام می‌شود.
@@ -130,7 +133,7 @@ async function runJob(job: RunningJob): Promise<void> {
   publish(job, {
     type: 'init',
     jobId: job.id,
-    sources: SOURCES.filter((s) => req.sources.includes(s.id)).map((s) => ({
+    sources: jobSources.map((s) => ({
       id: s.id,
       nameFa: s.nameFa,
       nameEn: s.nameEn,
@@ -433,29 +436,32 @@ async function runJob(job: RunningJob): Promise<void> {
         if (job.stopped) break;
       }
 
-      // ── مکمل RSS برای رسانه‌های ایرانی ──
-      if (!job.stopped && source.language === 'fa') {
-        try {
-          const feedItems = await fetchSourceFeed(source.id);
-          for (const item of feedItems) {
-            if (job.stopped) break;
-            if (!item.link) continue;
-            if (seenUrls.has(item.link)) continue;
-            seenUrls.add(item.link);
-            rawCount++;
-            const ok = await processRawItem({
-              source,
-              url: item.link,
-              title: item.title,
-              content: item.description,
-              engine: 'rss',
-              publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
-              pubdate: item.pubDate ?? undefined,
-              thumbnail: null,
-            });
-            if (ok) accepted++;
-          }
-        } catch { /* خرابی فید مانع ادامه نیست */ }
+      // ── مکمل RSS (فید رسمی رسانه‌های ایرانی یا فید دلخواه رسانه سفارشی) ──
+      if (!job.stopped) {
+        const feedUrl = source.rssUrl || SOURCE_FEEDS[source.id] || null;
+        if (feedUrl) {
+          try {
+            const feedItems = await fetchRssFeed(feedUrl);
+            for (const item of feedItems) {
+              if (job.stopped) break;
+              if (!item.link) continue;
+              if (seenUrls.has(item.link)) continue;
+              seenUrls.add(item.link);
+              rawCount++;
+              const ok = await processRawItem({
+                source,
+                url: item.link,
+                title: item.title,
+                content: item.description,
+                engine: 'rss',
+                publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
+                pubdate: item.pubDate ?? undefined,
+                thumbnail: null,
+              });
+              if (ok) accepted++;
+            }
+          } catch { /* خرابی فید مانع ادامه نیست */ }
+        }
       }
 
       // ── مکمل Bing News RSS برای رسانه‌های خارجی ──
@@ -486,6 +492,39 @@ async function runJob(job: RunningJob): Promise<void> {
               if (ok) accepted++;
             }
           } catch { /* خرابی فید مانع ادامه نیست */ }
+        }
+      }
+
+      // ── مسیر سوم: News Sitemap — مستقل از RSS و موتور جست‌وجو ──
+      // هر رسانه‌ای که فید ندارد (یا فیدش پاسخ نداده) طبق استاندارد سئو
+      // یک news-sitemap دارد: فهرست خبرهای ۴۸ ساعت اخیر با تاریخ دقیق.
+      // با تأخیر بیشتر مشکلی نداریم؛ پوشش رسانه مهم‌تر از سرعت است.
+      {
+        const hasFeed = !!(source.rssUrl || SOURCE_FEEDS[source.id]);
+        const needMore = hasFeed ? accepted === 0 : accepted < 3;
+        const budgetOk = Date.now() - started < JOB_MAX_MS[req.mode] - 9000;
+        if (!job.stopped && needMore && budgetOk) {
+          try {
+            const sitemapItems = await fetchNewsSitemap(source.domain, 9000);
+            for (const item of sitemapItems) {
+              if (job.stopped) break;
+              if (!item.link) continue;
+              if (seenUrls.has(item.link)) continue;
+              seenUrls.add(item.link);
+              rawCount++;
+              const ok = await processRawItem({
+                source,
+                url: item.link,
+                title: item.title,
+                content: item.description,
+                engine: 'news-sitemap',
+                publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
+                pubdate: item.pubDate ?? undefined,
+                thumbnail: null,
+              });
+              if (ok) accepted++;
+            }
+          } catch { /* خرابی سایت‌مپ مانع ادامه نیست */ }
         }
       }
 
@@ -522,7 +561,7 @@ async function runJob(job: RunningJob): Promise<void> {
 
   // اجرای موازی کنترل‌شده
   await Promise.all(
-    SOURCES.filter((s) => req.sources.includes(s.id)).map((s) => limiter.run(() => searchSource(s))),
+    jobSources.filter((s) => req.sources.includes(s.id)).map((s) => limiter.run(() => searchSource(s))),
   );
 
   // ── ذخیره‌سازی در دیتابیس ──
