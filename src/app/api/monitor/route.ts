@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
         intervalMin,
         telegramSend: b.telegramSend !== false,
         threadId,
-        overlapMin: Math.max(0, Math.min(240, Number(b.overlapMin ?? 30) || 30)),
+        overlapMin: Math.max(0, Math.min(240, Number(b.overlapMin ?? 120) || 120)),
         active: b.active !== false,
       },
     });

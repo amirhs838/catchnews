@@ -27,7 +27,7 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.bloomberg.com', 'news.bloombergtax.com', 'news.bloombergpolitics.com'],
     language: 'en',
     category: 'economy',
-    allowedPaths: ['/news'],
+    allowedPaths: ['/news', '/markets'],
     freeAccess: false,
   },
   {
@@ -35,11 +35,11 @@ export const SOURCES: SourceDef[] = [
     nameFa: 'پلاتس / اس‌اندپی گلوبال انرژی',
     nameEn: 'Platts / S&P Global Energy',
     domain: 'spglobal.com',
-    altDomains: ['www.spglobal.com', 'www.spglobal.com/commodityinsights', 'platts.com'],
+    altDomains: ['www.spglobal.com', 'www.spglobal.com/commodityinsights', 'platts.com', 'investor.spglobal.com', 'www.platts.com'],
     language: 'en',
     category: 'energy',
     // جست‌وجو محدود به بخش‌های خبری Platts/Energy و مسیرهای رسمی مرتبط
-    allowedPaths: ['/commodityinsights', '/market-transparency', '/energy', '/platts', '/en/commodityinsights', '/en/market-transparency', '/_division/_root/_special-report'],
+    allowedPaths: ['/commodityinsights', '/market-transparency', '/energy', '/platts', '/en/commodityinsights', '/en/market-transparency', '/_division/_root/_special-report', '/news-releases', '/press-releases', '/news', '/en/news-releases'],
     freeAccess: false,
   },
   {
@@ -50,7 +50,7 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.icis.com'],
     language: 'en',
     category: 'energy',
-    allowedPaths: ['/explore', '/resources', '/knowledge'],
+    allowedPaths: ['/explore', '/resources', '/knowledge', '/chemicals-and-the-economy', '/insight', '/blogs', '/analysis', '/commodity-explained'],
     freeAccess: false,
   },
   {
@@ -69,7 +69,7 @@ export const SOURCES: SourceDef[] = [
     nameFa: 'اکونومیک تایمز',
     nameEn: 'The Economic Times',
     domain: 'economictimes.indiatimes.com',
-    altDomains: ['m.economictimes.com'],
+    altDomains: ['m.economictimes.com', 'm.economictimes.indiatimes.com', 'energy.economictimes.indiatimes.com', 'auto.economictimes.indiatimes.com', 'government.economictimes.indiatimes.com'],
     language: 'en',
     category: 'economy',
     allowedPaths: [],
@@ -94,7 +94,8 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.wsj.com'],
     language: 'en',
     category: 'economy',
-    allowedPaths: ['/articles', '/livecoverage'],
+    // مقالات WSJ با الگوی بخش/اسلاگ هستند (business/energy-oil/...) — همه مسیرها مجاز
+    allowedPaths: [],
     freeAccess: false,
   },
   {
@@ -116,8 +117,8 @@ export const SOURCES: SourceDef[] = [
     altDomains: ['www.db.com', 'investor-relations.db.com'],
     language: 'en',
     category: 'economy',
-    // صرفاً گزارش‌ها، تحقیقات، تحلیل‌ها و اطلاعیه‌های رسمی
-    allowedPaths: ['/research', '/media', '/stories', '/perspectives', '/institute', '/who-we-are', '/en/research', '/en/media', '/en/stories', '/en/perspectives', '/en/institute', '/en/who-we-are'],
+    // صرفاً گزارش‌ها، تحقیقات، تحلیل‌ها، اطلاعیه‌ها و اخبار رسمی
+    allowedPaths: ['/research', '/media', '/stories', '/perspectives', '/institute', '/who-we-are', '/en/research', '/en/media', '/en/stories', '/en/perspectives', '/en/institute', '/en/who-we-are', '/news', '/what-next', '/en/news'],
     freeAccess: true,
   },
   {
