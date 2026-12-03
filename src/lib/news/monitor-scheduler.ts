@@ -26,10 +26,11 @@ interface SchedulerState {
   polling: boolean;
   telegramOffset: number | null;
   lastTelegramPollAt: number;
+  runningMonitors: Set<number>; // پایش‌های در حال اجرا — جلوگیری از اجرای موازی
 }
 
 const g = globalThis as unknown as { __petroMonitorScheduler?: SchedulerState };
-const state: SchedulerState = (g.__petroMonitorScheduler ??= { ticking: false, polling: false, telegramOffset: null, lastTelegramPollAt: 0 });
+const state: SchedulerState = (g.__petroMonitorScheduler ??= { ticking: false, polling: false, telegramOffset: null, lastTelegramPollAt: 0, runningMonitors: new Set() });
 
 /** شروع Scheduler — فقط یک بار در هر پروسه */
 export function startMonitorScheduler(): void {
@@ -53,16 +54,24 @@ export function schedulerStatus(): { running: boolean; ticking: boolean } {
 
 /** یک تیک کامل: پردازش تلگرام + اجرای مانیتورهای سررسیدشده */
 export async function tick(): Promise<{ monitorRuns: number; telegramPoll: boolean }> {
-  let monitorRuns = 0;
-  await pollTelegram().catch(() => {});
-  const settings = await getTelegramSettings().catch(() => null);
-  if (settings?.autoSend && settings.botToken && settings.chatId) {
-    monitorRuns = await runDueMonitors();
-  } else {
-    // حتی بدون تلگرام، پایش اجرا می‌شود تا Baseline و تاریخچه کامل بماند
-    monitorRuns = await runDueMonitors();
+  // قفل هم‌زمانی: اگر تیک قبلی هنوز در حال اجراست، تیک جدید فقط صرف نظر می‌کند
+  // (setInterval هر ۳۰ ثانیه فایر می‌شود؛ بدون این قفل دو تیک موازی پایش‌ها را دوبار اجرا می‌کنند)
+  if (state.ticking) return { monitorRuns: 0, telegramPoll: false };
+  state.ticking = true;
+  try {
+    let monitorRuns = 0;
+    await pollTelegram().catch(() => {});
+    const settings = await getTelegramSettings().catch(() => null);
+    if (settings?.autoSend && settings.botToken && settings.chatId) {
+      monitorRuns = await runDueMonitors();
+    } else {
+      // حتی بدون تلگرام، پایش اجرا می‌شود تا Baseline و تاریخچه کامل بماند
+      monitorRuns = await runDueMonitors();
+    }
+    return { monitorRuns, telegramPoll: true };
+  } finally {
+    state.ticking = false;
   }
-  return { monitorRuns, telegramPoll: true };
 }
 
 // ─── تلگرام: دریافت تصمیم‌های سردبیر (Long Polling، یک مصرف‌کننده) ──
@@ -94,11 +103,13 @@ async function runDueMonitors(): Promise<number> {
   const now = Date.now();
   const due = monitors
     .filter((m) => !m.lastRunAt || now - m.lastRunAt.getTime() >= m.intervalMin * 60_000)
+    .filter((m) => !state.runningMonitors.has(m.id)) // پایشی که هنوز در جریان است دوباره اجرا نمی‌شود
     .sort((a, b) => (a.lastRunAt?.getTime() ?? 0) - (b.lastRunAt?.getTime() ?? 0))
     .slice(0, MAX_MONITOR_RUNS_PER_TICK);
 
   let runs = 0;
   for (const m of due) {
+    state.runningMonitors.add(m.id);
     try {
       await runMonitor(m.id);
       runs++;
@@ -107,6 +118,8 @@ async function runDueMonitors(): Promise<number> {
         where: { id: m.id },
         data: { lastRunAt: new Date(), lastResult: JSON.stringify({ ranAt: new Date().toISOString(), error: (e as Error).message }) },
       }).catch(() => {});
+    } finally {
+      state.runningMonitors.delete(m.id);
     }
   }
   return runs;

@@ -11,7 +11,7 @@ import { searxngSearch, type SearxngResult } from './searxng-client';
 import { resolveWithoutFetch, resolveWithMetadata, fetchDateFromMetadata } from './date-resolver';
 import { scoreRelevance } from './relevance';
 import { canonicalizeUrl, Deduplicator } from './dedup';
-import { fetchSourceFeed } from './rss';
+import { fetchSourceFeed, fetchForeignNewsRss } from './rss';
 import { translateKeyword } from './translate';
 import { resolveAbsoluteRange, isInRange, getRangeDef } from './timefilter';
 import { detectLanguage, normalizeText } from './normalize';
@@ -456,6 +456,37 @@ async function runJob(job: RunningJob): Promise<void> {
             if (ok) accepted++;
           }
         } catch { /* خرابی فید مانع ادامه نیست */ }
+      }
+
+      // ── مکمل Bing News RSS برای رسانه‌های خارجی ──
+      // موتورهای جست‌وجو نتایج خارجی را بدون تاریخ دقیق می‌دهند و در
+      // پنجره‌های پایش (بازه سفارشی) همه رد می‌شوند؛ فید Bing با تاریخ
+      // دقیق RFC 822 و مرتب‌سازی جدیدترین، تازگی را تضمین می‌کند.
+      if (!job.stopped && source.language === 'en' && built.q) {
+        // فقط اگر بودجه زمانی job اجازه دهد (فید با timeout کوتاه)
+        if (Date.now() - started < JOB_MAX_MS[req.mode] - 9000) {
+          try {
+            const feedItems = await fetchForeignNewsRss(built.q, 8000);
+            for (const item of feedItems) {
+              if (job.stopped) break;
+              if (!item.link) continue;
+              if (seenUrls.has(item.link)) continue;
+              seenUrls.add(item.link);
+              rawCount++;
+              const ok = await processRawItem({
+                source,
+                url: item.link,
+                title: item.title,
+                content: item.description,
+                engine: 'bing-rss',
+                publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
+                pubdate: item.pubDate ?? undefined,
+                thumbnail: null,
+              });
+              if (ok) accepted++;
+            }
+          } catch { /* خرابی فید مانع ادامه نیست */ }
+        }
       }
 
       st.rawCount = rawCount;

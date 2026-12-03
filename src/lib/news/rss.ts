@@ -66,3 +66,43 @@ export async function fetchSourceFeed(sourceId: string): Promise<RssItem[]> {
   if (!feed) return [];
   return fetchRssFeed(feed);
 }
+
+// ── فید اخبار خارجی (Bing News RSS) ─────────────────────────
+// منابع بین‌المللی فید رسمی پایدار ندارند؛ Bing News RSS با
+// مرتب‌سازی بر اساس تاریخ (sortbydate) تازه‌ترین خبر هر رسانه را
+// با URL مستقیم ناشر و pubDate دقیق (RFC 822) ارائه می‌دهد.
+
+/** استخراج URL واقعی ناشر از لینک ریدایرکت Bing */
+function unwrapBingNewsUrl(link: string): string {
+  try {
+    if (!/bing\.com\/news\/apiclick\.aspx/i.test(link)) return link;
+    const u = new URL(link);
+    const real = u.searchParams.get('url');
+    if (real && /^https?:\/\//i.test(real)) return real;
+    return link;
+  } catch {
+    return link;
+  }
+}
+
+/** آدرس فید Bing News برای یک رسانه خارجی (کوئری شامل site:domain است) */
+export function buildForeignFeedUrl(query: string): string {
+  const q = encodeURIComponent(query);
+  return `https://www.bing.com/news/search?q=${q}&qft=sortbydate%3d%221%22&format=rss&setmkt=en-US`;
+}
+
+/**
+ * دریافت تازه‌ترین خبرهای یک رسانه خارجی از Bing News RSS.
+ * query باید شامل site:domain و عبارت کلیدی باشد (خروجی buildQueryForSource).
+ */
+export async function fetchForeignNewsRss(query: string, timeoutMs = 8000): Promise<RssItem[]> {
+  if (!query.trim()) return [];
+  const items = await fetchRssFeed(buildForeignFeedUrl(query), timeoutMs);
+  const resolved: RssItem[] = [];
+  for (const it of items) {
+    const link = unwrapBingNewsUrl(it.link);
+    if (!link || /bing\.com/i.test(link)) continue; // لینک ریدایرکت حل نشد → حذف
+    resolved.push({ ...it, link });
+  }
+  return resolved;
+}
