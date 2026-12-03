@@ -71,17 +71,21 @@ export async function handleTelegramCallback(raw: unknown): Promise<void> {
 
   const settings = await getTelegramSettings();
   // مجوز تصمیم‌گیری:
-  // ۱) اگر لیست سفید allowedUserIds تنظیم شده، فقط همان‌ها مجازند.
-  // ۲) اگر لیست سفید خالی است، مالک چت‌های تنظیم‌شده (همان chatIdهای مقصد) مجازند —
-  //    یعنی هر کسی که پیام خبر برایش ارسال شده می‌تواند روی خبر تصمیم بگیرد.
+  // ۱) دریافت‌کننده‌های خبر (چت‌های تنظیم‌شده در پنل) همیشه مجازند — چه لیست سفید خالی باشد چه پر؛
+  //    در غیر این صورت اگر کاربر یک بار شناسه‌ای در «شناسه‌های عددی مجاز» ثبت کرده باشد،
+  //    مالک اصلی چت هم قفل می‌شود (خطای «مجوز نداری»).
+  // ۲) لیست سفید allowedUserIds فقط افرادِ اضافه را مجاز می‌کند (افزودنی، نه جایگزین).
   const numericChats = new Set(
     getConfiguredChats(settings)
       .map((c) => Number(c))
       .filter((n) => Number.isFinite(n) && n !== 0),
   );
+  const primaryChatId = Number(String(settings.chatId ?? '').trim());
   const authorized =
     settings.allowedUserIds.includes(ctx.fromId) ||
-    (settings.allowedUserIds.length === 0 && (numericChats.has(ctx.fromId) || numericChats.has(ctx.chatId)));
+    numericChats.has(ctx.fromId) ||
+    numericChats.has(ctx.chatId) ||
+    (Number.isFinite(primaryChatId) && primaryChatId !== 0 && primaryChatId === ctx.fromId);
   if (!authorized) {
     await answerCallbackQuery(ctx.callbackId, 'شما مجوز تصمیم‌گیری تحریریه را ندارید', true);
     return;

@@ -19,6 +19,13 @@ import type { ArticleDTO, SearchRequest } from './types';
 const TICK_MS = 30_000; // هر ۳۰ ثانیه بررسی مانیتورهای سررسیدشده + تلگرام
 const MAX_MONITOR_RUNS_PER_TICK = 2;
 const MAX_TELEGRAM_SENDS_PER_TICK = 12; // حداکثر خبر جدید ارسالی به هر چت در هر تیک
+// جبران تأخیر ایندکس موتورهای جست‌وجو برای رسانه‌های خارجی:
+// اندازه‌گیری واقعی نشان داد Bing News RSS تازه‌ترین اخبار رویترز/بلومبرگ/WSJ را
+// با تأخیر ۸ تا ۱۴ ساعت ایندکس می‌کند؛ پنجره‌های هم‌پوشان کوتاه (۲ تا ۴ ساعت)
+// هرگز به این اخبار نمی‌رسند و خبر خارجی هیچ‌وقت ارسال نمی‌شود.
+// حداقل پنجره جست‌وجو ۲۴ ساعت است (مطابق Baseline h24)؛ حذف تکرار توسط
+// TelegramDelivery (unique per article+chat) انجام می‌شود، پس پنجره پهن امن است.
+const ENGINE_LAG_COMPENSATION_MIN = 1440; // دقیقه — ۲۴ ساعت
 
 interface SchedulerState {
   timer?: ReturnType<typeof setInterval>;
@@ -148,8 +155,9 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   if (!m) throw new Error('پایش یافت نشد');
 
   // پنجره زمانی هم‌پوشان: از (آخرین اجرا − overlap) تا الان
+  // حداقل پنجره ۲۴ ساعته برای جبران تأخیر ایندکس موتورها (Bing News RSS با تأخیر ۸ تا ۱۴ ساعت ایندکس می‌کند)
   const now = new Date();
-  const overlapMs = Math.max(0, m.overlapMin) * 60_000;
+  const overlapMs = Math.max(0, m.overlapMin, ENGINE_LAG_COMPENSATION_MIN) * 60_000;
   const windowStart = m.lastRunAt ? new Date(m.lastRunAt.getTime() - overlapMs) : null;
 
   let request: SearchRequest;
