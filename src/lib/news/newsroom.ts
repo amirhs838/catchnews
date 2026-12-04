@@ -15,12 +15,13 @@ import { CATEGORY_SUGGESTIONS, NEWSROOM_BRAND } from './newsroom-constants';
 /** Schema خروجی الزامی مدل برای بازنویسی نیوزروم */
 export const NEWSROOM_SCHEMA = {
   type: 'object',
-  required: ['editorial_status', 'headline', 'body', 'category', 'tags', 'keywords', 'meta_title', 'meta_description'],
+  required: ['editorial_status', 'headline', 'lead', 'body', 'category', 'tags', 'keywords', 'meta_title', 'meta_description'],
   properties: {
     editorial_status: { type: 'string', enum: ['ready', 'hold', 'insufficient_source'] },
     editorial_reason: { type: ['string', 'null'] },
     rotitle: { type: ['string', 'null'] },
     headline: { type: 'string' },
+    lead: { type: ['string', 'null'], description: 'لید خبر — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم' },
     body: { type: 'array', items: { type: 'object', required: ['type', 'text'], properties: { type: { type: 'string', enum: ['paragraph', 'subheading'] }, text: { type: 'string' } } } },
     category: { type: 'string' },
     tags: { type: 'array', items: { type: 'string' } },
@@ -52,6 +53,7 @@ interface NewsroomAiOutput {
   editorial_reason?: string | null;
   rotitle?: string | null;
   headline?: string;
+  lead?: string | null;
   body?: { type?: string; text?: string }[];
   category?: string | null;
   tags?: unknown;
@@ -183,6 +185,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     `- لینک خبر: ${nw.url}`,
     `- زمان انتشار: ${tehranFull}`,
     `- کلمات کلیدی پایش: ${splitList(nw.keywords).join(' | ') || '—'}`,
+    `- لید: طبق «استاندارد لید» مسترپرامپت در فیلد lead بنویس — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم، بدون مقدمه‌چینی`,
     `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
     ``,
     `## Schema خروجی الزامی`,
@@ -212,8 +215,16 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
 
   if (!headline || !bodyText) throw new Error('خروجی مدل فاقد تیتر یا بدنه خبر است');
 
-  // کنترل کیفیت قطعی (استاندارد مشترک با خط لوله قدیمی) — روی ساختار سازگار
+  // لید — در صورت خالی بودن خروجی مدل: پاراگراف اول بدنه (بدون عبارت انتساب و نشانه‌های آغازین)
   const firstPara = bodyToPlain(bodyText).split(/\n{2,}/)[0] ?? '';
+  const lead =
+    String(out.lead ?? '').trim() ||
+    firstPara
+      .replace(/^به\s*گزارش\s*پترو\s*تایمز\s*[:：،,-]?\s*/, '')
+      .replace(/^[\s،,؛;:\-–—]+/, '')
+      .trim();
+
+  // کنترل کیفیت قطعی (استاندارد مشترک با خط لوله قدیمی) — روی ساختار سازگار
   const synthetic: EditorialJson = {
     editorial_status: out.editorial_status,
     editorial_reason: out.editorial_reason ?? null,
@@ -225,7 +236,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     monitor_keywords: splitList(nw.keywords),
     rotitle: rotitle || null,
     headline,
-    lead: firstPara,
+    lead,
     body: (out.body ?? []).map((b) => ({ type: b.type === 'subheading' ? ('subheading' as const) : ('paragraph' as const), text: String(b.text ?? '') })),
     focus_keyword: focusKeyword,
     keywords,
@@ -246,6 +257,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     data: {
       rotitle: rotitle || null,
       headline,
+      lead: lead || null,
       body: bodyText,
       category: category || null,
       tags: tags.join('، '),
@@ -282,6 +294,7 @@ export interface PublishPayload {
   post: {
     rotitle: string;
     title: string;
+    lead: string;
     content_html: string;
     content_text: string;
     excerpt: string;
@@ -320,6 +333,7 @@ export function buildPublishPayload(nw: {
   id: number;
   rotitle: string | null;
   headline: string | null;
+  lead: string | null;
   body: string | null;
   category: string | null;
   tags: string | null;
@@ -343,6 +357,7 @@ export function buildPublishPayload(nw: {
     post: {
       rotitle: nw.rotitle ?? '',
       title: nw.headline ?? '',
+      lead: nw.lead ?? '',
       content_html: bodyToHtml(body),
       content_text: bodyToPlain(body),
       excerpt: bodyExcerpt(body),

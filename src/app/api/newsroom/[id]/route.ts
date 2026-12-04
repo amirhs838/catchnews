@@ -32,6 +32,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const textFields = [
       'rotitle',
       'headline',
+      'lead',
       'body',
       'category',
       'tags',
@@ -54,5 +55,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (e) {
     console.error('[api/newsroom/id] put error', e);
     return NextResponse.json({ error: 'خطا در ذخیره تغییرات' }, { status: 500 });
+  }
+}
+
+/** DELETE /api/newsroom/[id] — حذف خبر بی‌استفاده از نیوزروم */
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const nid = Number(id);
+    if (!Number.isFinite(nid)) return NextResponse.json({ error: 'شناسه نامعتبر' }, { status: 400 });
+    const existing = await db.newsroomArticle.findUnique({ where: { id: nid } });
+    if (!existing) return NextResponse.json({ error: 'خبر یافت نشد' }, { status: 404 });
+    await db.newsroomArticle.delete({ where: { id: nid } });
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    console.error('[api/newsroom/id] delete error', e);
+    return NextResponse.json({ error: 'خطا در حذف خبر' }, { status: 500 });
   }
 }

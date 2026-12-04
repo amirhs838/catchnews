@@ -54,6 +54,7 @@ interface NewsroomItem {
   fullText: string | null;
   rotitle: string | null;
   headline: string | null;
+  lead: string | null;
   body: string | null;
   category: string | null;
   tags: string | null;
@@ -82,6 +83,7 @@ type FillState = 'idle' | 'filling' | 'filled';
 const FILL_ORDER: { key: keyof Fields; label: string }[] = [
   { key: 'rotitle', label: 'روتیتر' },
   { key: 'headline', label: 'تیتر' },
+  { key: 'lead', label: 'لید' },
   { key: 'body', label: 'بدنه خبر' },
   { key: 'category', label: 'دسته‌بندی' },
   { key: 'tags', label: 'برچسب‌ها' },
@@ -93,6 +95,7 @@ const FILL_ORDER: { key: keyof Fields; label: string }[] = [
 interface Fields {
   rotitle: string;
   headline: string;
+  lead: string;
   body: string;
   category: string;
   tags: string;
@@ -109,6 +112,7 @@ interface Fields {
 const EMPTY_FIELDS: Fields = {
   rotitle: '',
   headline: '',
+  lead: '',
   body: '',
   category: '',
   tags: '',
@@ -170,6 +174,7 @@ export function NewsroomEditor({ id }: { id: number }) {
       setFields({
         rotitle: it.rotitle ?? '',
         headline: it.headline ?? '',
+        lead: it.lead ?? '',
         body: it.body ?? '',
         category: it.category ?? '',
         tags: it.tags ?? '',
@@ -248,6 +253,7 @@ export function NewsroomEditor({ id }: { id: number }) {
       const values: Record<string, string> = {
         rotitle: it.rotitle ?? '',
         headline: it.headline ?? '',
+        lead: it.lead ?? '',
         body: it.body ?? '',
         category: it.category ?? '',
         tags: it.tags ?? '',
@@ -542,7 +548,7 @@ export function NewsroomEditor({ id }: { id: number }) {
       {(isRewritten || savedText) && (
         <SectionCard
           title="بخش محتوا"
-          subtitle="روتیتر، تیتر، بدنه خبر، دسته‌بندی و برچسب‌ها توسط هوش مصنوعی پر می‌شوند — همه قابل ویرایش"
+          subtitle="روتیتر، تیتر، لید، بدنه خبر، دسته‌بندی و برچسب‌ها توسط هوش مصنوعی پر می‌شوند — همه قابل ویرایش"
           icon={<PenLine className="h-4 w-4" aria-hidden />}
           action={
             isRewritten && !rewriting ? (
@@ -557,6 +563,18 @@ export function NewsroomEditor({ id }: { id: number }) {
           </FieldRow>
           <FieldRow label="تیتر خبر" hint="۷ تا ۱۴ واژه — بدون اغراق و کلیک‌بیت" state={fillState.headline} required>
             <Input value={fields.headline} onChange={(e) => setField('headline', e.target.value)} placeholder="تیتر نهایی خبر" className="text-[15px] font-bold" />
+          </FieldRow>
+          <FieldRow
+            label="لید خبر"
+            hint="یک یا دو جمله — ۳۰ تا ۶۰ واژه — خلاصه اصل خبر با اعداد مهم، بدون مقدمه‌چینی"
+            state={fillState.lead}
+          >
+            <Textarea
+              value={fields.lead}
+              onChange={(e) => setField('lead', e.target.value)}
+              placeholder="لید خبر — خلاصه مهم‌ترین اطلاعات…"
+              className="min-h-[100px] text-[14px] leading-7"
+            />
           </FieldRow>
           <FieldRow
             label="بدنه خبر"

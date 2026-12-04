@@ -228,6 +228,7 @@ model NewsroomArticle {
   // خروجی هوش مصنوعی — همه فیلدها قابل ویرایش توسط ادمین
   rotitle         String? // روتیتر
   headline        String? // تیتر نهایی
+  lead            String? // لید خبر — یک یا دو جمله خلاصه (۳۰ تا ۶۰ واژه) — توسط AI نوشته می‌شود
   body            String? // بدنه خبر — میان‌تیترها با «## » در ابتدای بلوک
   category        String? // دسته‌بندی
   tags            String? // برچسب‌ها — جداشده با ویرگول

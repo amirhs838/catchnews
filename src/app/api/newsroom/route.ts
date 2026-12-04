@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
         publishedAtUtc: true,
         keywords: true,
         headline: true,
+        lead: true,
         status: true,
         qualityScore: true,
         fullText: true,

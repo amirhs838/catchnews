@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2 } from 'lucide-react';
+import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { faNum, jalaliDate, tehranTime, relativeFa } from '@/lib/news/format-client';
 
@@ -23,9 +24,11 @@ interface NewsroomListItem {
   publishedAtUtc: string | null;
   keywords: string;
   headline: string | null;
+  lead: string | null;
   status: string;
   qualityScore: number | null;
   hasFullText: boolean;
+  textLength: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +68,7 @@ export default function NewsroomPage() {
   const [cfgUrl, setCfgUrl] = useState('');
   const [cfgToken, setCfgToken] = useState('');
   const [cfgSaving, setCfgSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const loadConfig = useCallback(() => {
     fetch('/api/newsroom/publish-config', { cache: 'no-store' })
@@ -126,6 +130,26 @@ export default function NewsroomPage() {
       clearInterval(n);
     };
   }, [load]);
+
+  // ── حذف خبر بی‌استفاده از نیوزروم ──
+  const removeItem = useCallback(
+    async (id: number) => {
+      setDeletingId(id);
+      try {
+        const res = await fetch(`/api/newsroom/${id}`, { method: 'DELETE' });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'حذف ناموفق بود');
+        toast.success('خبر از نیوزروم حذف شد');
+        setItems((prev) => prev.filter((x) => x.id !== id));
+        await load(true);
+      } catch (e) {
+        toast.error((e as Error).message);
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [load],
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30">
@@ -259,7 +283,9 @@ export default function NewsroomPage() {
                         )}
                       </div>
                       <h2 className="mb-1.5 text-[15px] font-bold leading-7 group-hover:text-primary">{it.titleOriginal}</h2>
-                      {it.description && <p className="line-clamp-2 text-[13px] leading-6 text-muted-foreground">{it.description}</p>}
+                      {(it.lead || it.description) && (
+                        <p className="line-clamp-2 text-[13px] leading-6 text-muted-foreground">{it.lead || it.description}</p>
+                      )}
                     </Link>
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       {parseKw(it.keywords).slice(0, 4).map((k) => (
@@ -292,6 +318,40 @@ export default function NewsroomPage() {
                       >
                         <ExternalLink className="h-3 w-3" aria-hidden /> خبر اصلی
                       </a>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <button
+                            type="button"
+                            className="flex items-center gap-1 rounded-md border border-destructive/30 px-2 py-1 text-[11px] text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                            disabled={deletingId === it.id}
+                            aria-label={`حذف خبر: ${it.titleOriginal}`}
+                          >
+                            {deletingId === it.id ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Trash2 className="h-3 w-3" aria-hidden />} حذف
+                          </button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>این خبر حذف شود؟</AlertDialogTitle>
+                            <AlertDialogDescription asChild>
+                              <div className="space-y-1.5 text-[13px] leading-6">
+                                <p>خبر بی‌استفاده از پنل تحریریه حذف می‌شود و قابل بازگشت نیست.</p>
+                                <p className="line-clamp-2 text-[12px] text-muted-foreground">{it.titleOriginal}</p>
+                              </div>
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>انصراف</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => removeItem(it.id)}
+                              disabled={deletingId === it.id}
+                              className="bg-destructive text-white hover:bg-destructive/90"
+                            >
+                              {deletingId === it.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Trash2 className="h-4 w-4" aria-hidden />}
+                              حذف کن
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </div>
                   </div>
                 </li>
