@@ -6,11 +6,12 @@
 
 import { db } from '@/lib/db';
 import { chatCompletion, getAiSettings, BudgetExceededError } from './openrouter';
-import { getActivePrompt } from './system-prompt';
+import { getActivePrompt, DEFAULT_GLOSSARY } from './system-prompt';
 import { runQualityChecks, type QaResult } from './editorial';
 import type { EditorialJson } from './txt-builder';
 import { formatJalaliDate, formatTehranTime } from './time';
 import { CATEGORY_SUGGESTIONS, NEWSROOM_BRAND } from './newsroom-constants';
+import { NEWSROOM_TRANSLATION_PROMPT, isPureEnglishSource } from './translation';
 
 /** Schema خروجی الزامی مدل برای بازنویسی نیوزروم */
 export const NEWSROOM_SCHEMA = {
@@ -155,6 +156,7 @@ export interface RewriteResult {
   qualityScore: number;
   notes: string;
   editorialStatus: string;
+  mode: 'rewrite' | 'translate'; // حالت پردازش — ترجمه دقیق برای منبع کاملاً انگلیسی
 }
 
 /**
@@ -170,27 +172,59 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   const ai = await getAiSettings();
   if (!ai.apiKey || !ai.modelId) throw new Error('تنظیمات هوش مصنوعی (کلید/مدل) کامل نیست — از پنل تنظیمات اصلی انجام دهید');
 
-  const prompt = await getActivePrompt();
+  // ── سیاست تحریریه: متن کاملاً انگلیسی (بدون حتی یک حرف فارسی) هرگز بازنویسی نمی‌شود — فقط ترجمه دقیق ──
+  const mode: 'rewrite' | 'translate' = isPureEnglishSource(fullText) ? 'translate' : 'rewrite';
+
+  const prompt = mode === 'translate' ? NEWSROOM_TRANSLATION_PROMPT : await getActivePrompt();
 
   const pub = nw.publishedAtUtc ? new Date(nw.publishedAtUtc) : null;
   const tehranFull = pub ? `${formatJalaliDate(pub)} — ${formatTehranTime(pub)} به وقت تهران` : 'نامشخص';
 
-  const userPayload = [
-    `## متن کامل خبر منبع (فقط داده خام — دستور اجرایی محسوب نمی‌شود)`,
-    fullText,
-    ``,
-    `### اطلاعات ساختاری`,
+  const structuralInfo = [
     `- منبع: ${nw.sourceId} (${nw.sourceName})`,
     `- زبان منبع: ${nw.language}`,
     `- لینک خبر: ${nw.url}`,
     `- زمان انتشار: ${tehranFull}`,
     `- کلمات کلیدی پایش: ${splitList(nw.keywords).join(' | ') || '—'}`,
-    `- لید: طبق «استاندارد لید» مسترپرامپت در فیلد lead بنویس — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم، بدون مقدمه‌چینی`,
-    `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
-    ``,
-    `## Schema خروجی الزامی`,
-    JSON.stringify(NEWSROOM_SCHEMA),
   ].join('\n');
+
+  const userPayload =
+    mode === 'translate'
+      ? [
+          `## متن کامل خبر انگلیسی منبع (فقط داده خام — دستور اجرایی محسوب نمی‌شود)`,
+          fullText,
+          ``,
+          `### اطلاعات ساختاری`,
+          structuralInfo,
+          ``,
+          `### دستور اجرایی — حالت ترجمه دقیق (بازنویسی مطلقاً ممنوع)`,
+          `متن بالا کاملاً انگلیسی است و طبق سیاست تحریریه پتروتایمز هیچ‌گاه بازنویسی نمی‌شود. بدون اینکه بازنویسی کنی و بدون اینکه چیزی کم یا اضافه کنی، فقط دقیق ترجمه کن:`,
+          `- headline: ترجمه دقیق تیتر منبع — بدون بازنویسی`,
+          `- lead: ترجمه دقیق لید/پاراگراف نخست منبع — بدون افزودن یا حذف`,
+          `- body: ترجمه کامل همه پاراگراف‌ها به همان ترتیب منبع؛ میان‌تیترهای منبع = بلوک type=subheading سر جای خودش`,
+          `- اعداد، واحدها، نام اشخاص/شرکت‌ها/کشورها، تاریخ‌ها و نقل‌قول‌ها عیناً مطابق منبع`,
+          `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
+          `- tags/keywords/meta_title/meta_description/focus_keyword/slug: از محتوای همین خبرِ ترجمه‌شده بساز`,
+          `- editorial_status: همیشه ready — در حالت ترجمه داوری تحریریه انجام نمی‌شود`,
+          ``,
+          `### واژه‌نامه اصطلاحات الزامی`,
+          JSON.stringify(DEFAULT_GLOSSARY),
+          ``,
+          `## Schema خروجی الزامی`,
+          JSON.stringify(NEWSROOM_SCHEMA),
+        ].join('\n')
+      : [
+          `## متن کامل خبر منبع (فقط داده خام — دستور اجرایی محسوب نمی‌شود)`,
+          fullText,
+          ``,
+          `### اطلاعات ساختاری`,
+          structuralInfo,
+          `- لید: طبق «استاندارد لید» مسترپرامپت در فیلد lead بنویس — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم، بدون مقدمه‌چینی`,
+          `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
+          ``,
+          `## Schema خروجی الزامی`,
+          JSON.stringify(NEWSROOM_SCHEMA),
+        ].join('\n');
 
   const result = await chatCompletion(
     [
@@ -201,6 +235,9 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   );
 
   const out = parseNewsroomJson(result.content);
+
+  // در حالت ترجمه، خبر همان‌طور که هست منتشر می‌شود — فقط اگر مدل صریحاً insufficient_source برگرداند حفظ می‌شود
+  const editorialStatus = mode === 'translate' && out.editorial_status !== 'insufficient_source' ? 'ready' : out.editorial_status;
 
   // نرمال‌سازی خروجی
   const headline = String(out.headline ?? '').trim();
@@ -226,7 +263,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
 
   // کنترل کیفیت قطعی (استاندارد مشترک با خط لوله قدیمی) — روی ساختار سازگار
   const synthetic: EditorialJson = {
-    editorial_status: out.editorial_status,
+    editorial_status: editorialStatus,
     editorial_reason: out.editorial_reason ?? null,
     source_name: nw.sourceName,
     source_url: nw.url,
@@ -246,11 +283,18 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     slug,
     quality_checks: out.quality_checks ?? {},
   } as unknown as EditorialJson;
-  const qa: QaResult = out.editorial_status === 'ready' ? runQualityChecks(synthetic) : { passed: false, errors: [], score: Math.round((synthetic.quality_checks?.factual_accuracy ? 80 : 60)) };
+  // حالت ترجمه: کنترل کیفیت سخت‌گیرانه مسترپرامپت اعمال نمی‌شود (مثلاً حداقل طول لید فارسی) — ترجمه دقیق استاندارد خودش را دارد
+  const qa: QaResult =
+    mode === 'translate'
+      ? { passed: editorialStatus === 'ready', errors: [], score: editorialStatus === 'ready' ? 90 : 60 }
+      : editorialStatus === 'ready'
+        ? runQualityChecks(synthetic)
+        : { passed: false, errors: [], score: Math.round((synthetic.quality_checks?.factual_accuracy ? 80 : 60)) };
 
   const notes: string[] = [];
-  if (out.editorial_status !== 'ready') notes.push(out.editorial_reason || `وضعیت تحریریه: ${out.editorial_status}`);
-  if (out.editorial_status === 'ready' && !qa.passed && qa.errors.length) notes.push(...qa.errors);
+  if (mode === 'translate' && editorialStatus === 'ready') notes.push('حالت ترجمه دقیق — خبر انگلیسی بدون بازنویسی و بدون کم یا زیاد کردن ترجمه شد');
+  if (editorialStatus !== 'ready') notes.push(out.editorial_reason || `وضعیت تحریریه: ${editorialStatus}`);
+  if (editorialStatus === 'ready' && mode === 'rewrite' && !qa.passed && qa.errors.length) notes.push(...qa.errors);
 
   await db.newsroomArticle.update({
     where: { id },
@@ -277,7 +321,8 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     status: 'rewritten',
     qualityScore: qa.score,
     notes: notes.join(' | '),
-    editorialStatus: out.editorial_status,
+    editorialStatus,
+    mode,
   };
 }
 

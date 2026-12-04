@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { rewriteNewsroomArticle } from '@/lib/news/newsroom';
+import { detectSourceLanguage } from '@/lib/news/translation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,8 @@ export async function POST(req: NextRequest) {
     const titleOriginal = providedTitle || fallbackTitle.slice(0, 200);
 
     const keyword = String(b.keyword ?? '').trim().slice(0, 120);
-    const language = /[a-z]/i.test(titleOriginal) && !/[\u0600-\u06FF]/.test(titleOriginal) ? 'en' : 'fa';
+    // تشخیص زبان روی کل متن (تیتر + بدنه) — اگر متن کاملاً انگلیسی و بدون حرف فارسی باشد → en
+    const language = detectSourceLanguage(`${titleOriginal}\n${rawText}`);
 
     const autoRewrite = b.autoRewrite !== false;
 

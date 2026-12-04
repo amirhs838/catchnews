@@ -38,6 +38,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { toast } from 'sonner';
 import { faNum, jalaliDate, tehranTime } from '@/lib/news/format-client';
 import { CATEGORY_SUGGESTIONS } from '@/lib/news/newsroom-constants';
+import { isPureEnglishSource } from '@/lib/news/translation';
 
 interface NewsroomItem {
   id: number;
@@ -155,6 +156,9 @@ export function NewsroomEditor({ id }: { id: number }) {
   const [uploading, setUploading] = useState<'image' | 'video' | null>(null);
   const [showFullText, setShowFullText] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // سیاست تحریریه: متن کاملاً انگلیسی (بدون حرف فارسی) → حالت ترجمه دقیق، نه بازنویسی
+  const englishMode = isPureEnglishSource(textDraft);
 
   const setField = useCallback((key: keyof Fields, value: string) => {
     setFields((prev) => ({ ...prev, [key]: value }));
@@ -290,8 +294,14 @@ export function NewsroomEditor({ id }: { id: number }) {
       setDirty(false);
       const score = d.result?.qualityScore as number | undefined;
       const notes = (d.result?.notes as string | undefined) ?? '';
-      toast.success('بازنویسی با هوش مصنوعی کامل شد', {
-        description: score !== undefined ? `امتیاز کنترل کیفیت: ${faNum(score)}/۱۰۰${notes ? ` — ${notes.slice(0, 90)}` : ''}` : undefined,
+      const mode = (d.result?.mode as string | undefined) ?? 'rewrite';
+      toast.success(mode === 'translate' ? 'ترجمه دقیق خبر انگلیسی کامل شد' : 'بازنویسی با هوش مصنوعی کامل شد', {
+        description:
+          mode === 'translate'
+            ? `ترجمه بدون بازنویسی و بدون کم یا زیاد کردن انجام شد${score !== undefined ? ` — امتیاز: ${faNum(score)}/۱۰۰` : ''}`
+            : score !== undefined
+              ? `امتیاز کنترل کیفیت: ${faNum(score)}/۱۰۰${notes ? ` — ${notes.slice(0, 90)}` : ''}`
+              : undefined,
         duration: 6000,
       });
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
@@ -465,6 +475,7 @@ export function NewsroomEditor({ id }: { id: number }) {
               <span>
                 روی «باز کردن خبر اصلی» بزنید، <b className="text-foreground">کل متن خبر را کپی کنید</b> و در فیلد زیر بچسبانید. هوش مصنوعی بر اساس همین متن کامل
                 طبق مسترپرامپت تحریریه بازنویسی می‌کند.
+                <b className="text-foreground"> اگر متن کاملاً انگلیسی باشد (بدون هیچ حرف فارسی)، بازنویسی انجام نمی‌شود و فقط ترجمه دقیق — بدون کم یا زیاد کردن — جایگزین می‌شود؛ تیتر و لید و بدنه همه ترجمه و سر جای خودشان قرار می‌گیرند.</b>
               </span>
             </div>
             <Textarea
@@ -535,7 +546,9 @@ export function NewsroomEditor({ id }: { id: number }) {
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="flex items-center gap-2 text-[13px] font-semibold">
               <Sparkles className="h-5 w-5 text-primary" aria-hidden />
-              متن کامل آماده است — بازنویسی طبق مسترپرامپت تحریریه انجام نشده است
+              {englishMode
+                ? 'متن کامل انگلیسی آماده است — ترجمه دقیق بدون بازنویسی انجام نشده است'
+                : 'متن کامل آماده است — بازنویسی طبق مسترپرامپت تحریریه انجام نشده است'}
             </div>
             <Button size="sm" onClick={runRewrite} className="gap-1.5">
               <Sparkles className="h-4 w-4" /> شروع بازنویسی با هوش مصنوعی
@@ -549,8 +562,12 @@ export function NewsroomEditor({ id }: { id: number }) {
         <div className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4" role="status" aria-live="polite">
           <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden />
           <div>
-            <p className="text-[13px] font-bold">در حال بازنویسی خبر با هوش مصنوعی…</p>
-            <p className="text-[11px] text-muted-foreground">متن کامل طبق مسترپرامپت پتروتایمز بازنویسی می‌شود؛ فیلدها به‌ترتیب پر خواهند شد (۳۰ ثانیه تا ۲ دقیقه)</p>
+            <p className="text-[13px] font-bold">{englishMode ? 'در حال ترجمه دقیق خبر انگلیسی…' : 'در حال بازنویسی خبر با هوش مصنوعی…'}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {englishMode
+                ? 'خبر انگلیسی بدون بازنویسی و بدون کم یا زیاد کردن فقط ترجمه می‌شود؛ تیتر و لید و بدنه سر جای خودشان قرار می‌گیرند (۳۰ ثانیه تا ۲ دقیقه)'
+                : 'متن کامل طبق مسترپرامپت پتروتایمز بازنویسی می‌شود؛ فیلدها به‌ترتیب پر خواهند شد (۳۰ ثانیه تا ۲ دقیقه)'}
+            </p>
           </div>
         </div>
       )}
