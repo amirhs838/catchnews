@@ -205,6 +205,55 @@ model EditorialOutput {
   createdAt    DateTime  @default(now())
 }
 
+// ─── Newsroom (پنل تحریریه — جریان جدید تأیید→متن کامل→بازنویسی→ایجاد پست) ──
+model NewsroomArticle {
+  id              Int       @id @default(autoincrement())
+  articleId       Int?      @unique // پیوند به Article یافت‌شده (یک خبر = یک ردیف نیوزروم)
+  deliveryId      Int?      // پیوند به TelegramDelivery اولین ارسال
+  monitorId       Int?
+  // اطلاعات خبر اصلی از منبع
+  url             String
+  titleOriginal   String
+  description     String? // لید اصلی خبر
+  sourceId        String
+  sourceName      String    // نام نمایشی منبع در لحظه تأیید
+  sourceDomain    String
+  language        String
+  publishedAtUtc  DateTime?
+  keywords        String    @default("[]") // JSON array — کلمات پایش مطابق‌شده
+  approvedBy      String? // شناسه تلگرام تأییدکننده
+  // متن کامل خبر — ادمین از لینک کپی و اینجا ثبت می‌کند
+  fullText        String?
+  textSubmittedAt DateTime?
+  // خروجی هوش مصنوعی — همه فیلدها قابل ویرایش توسط ادمین
+  rotitle         String? // روتیتر
+  headline        String? // تیتر نهایی
+  body            String? // بدنه خبر — میان‌تیترها با «## » در ابتدای بلوک
+  category        String? // دسته‌بندی
+  tags            String? // برچسب‌ها — جداشده با ویرگول
+  metaTitle       String? // سئو: عنوان متا
+  metaDescription String? // سئو: توضیحات متا
+  metaKeywords    String? // سئو: کلمات کلیدی — جداشده با ویرگول
+  slug            String?
+  focusKeyword    String?
+  qualityScore    Int?
+  aiNotes         String? // یادداشت کنترل کیفیت AI
+  // بخش نمایش در سایت — فقط ادمین (هیچ‌گاه توسط AI پر نمی‌شود)
+  imageUrl        String?
+  imageAlt        String?
+  videoUrl        String?
+  // وضعیت چرخه حیات
+  status          String    @default("approved") // approved | text_submitted | rewritten | published
+  publishedPayload String? // JSON نهایی پست برای اتصال به سایت
+  publishedAt     DateTime?
+  publishResult   String? // نتیجه ارسال به endpoint سایت
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
 // ─── AI (OpenRouter) ──────────────────────────────────────────
 model AiSettings {
   id              Int     @id @default(1)

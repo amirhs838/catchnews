@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox, Globe2 } from 'lucide-react';
+import Link from 'next/link';
+import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox, Globe2, Building2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -134,6 +135,16 @@ export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMo
                 </Button>
               </TooltipTrigger>
               <TooltipContent>صف تحریریه</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" asChild aria-label="نیوزروم تحریریه">
+                  <Link href="/newsroom">
+                    <Building2 className="h-[18px] w-[18px]" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>نیوزروم تحریریه — اخبار تأییدشده و ایجاد پست</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>

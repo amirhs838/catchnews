@@ -136,7 +136,7 @@ async function rejectDelivery(ctx: CallbackContext): Promise<void> {
   await answerCallbackQuery(ctx.callbackId, 'خبر رد شد');
 }
 
-/** قبول خبر → صف پردازش AI — سطح مقاله: برای همه چت‌ها تأیید می‌شود */
+/** قبول خبر → ثبت در پنل تحریریه (نیوزروم) — بازنویسی AI فقط پس از ثبت متن کامل خبر توسط ادمین انجام می‌شود */
 async function approveDelivery(ctx: CallbackContext): Promise<void> {
   const delivery = await db.telegramDelivery.findUnique({ where: { id: ctx.deliveryId }, include: { article: true } });
   if (!delivery) {
@@ -145,43 +145,56 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
   }
   if (delivery.state !== 'SENT_TO_TELEGRAM' && delivery.state !== 'PENDING_REVIEW') {
     if (delivery.state === 'REJECTED') await answerCallbackQuery(ctx.callbackId, 'این خبر قبلاً رد شده است');
-    else if (['AI_PROCESSING', 'QUEUED_FOR_AI', 'APPROVED', 'FILE_GENERATED', 'EDITORIAL_REVIEW', 'QUALITY_CHECK'].includes(delivery.state)) await answerCallbackQuery(ctx.callbackId, 'این خبر قبلاً تأیید شده و در حال/در صف پردازش است');
-    else await answerCallbackQuery(ctx.callbackId, `این خبر در وضعیت دیگری است (${delivery.state})`);
+    else await answerCallbackQuery(ctx.callbackId, 'این خبر قبلاً تأیید شده و در پنل تحریریه موجود است');
     return;
   }
 
   // انتقال اتمیک وضعیت همه ردیف‌های همین مقاله (همه چت‌ها) به APPROVED
   const updated = await db.telegramDelivery.updateMany({
     where: { articleId: delivery.articleId, state: { in: ['SENT_TO_TELEGRAM', 'PENDING_REVIEW'] } },
-    data: { state: 'APPROVED', approvedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'تأیید شد؛ در صف بازنویسی تحریریه' },
+    data: { state: 'APPROVED', approvedBy: String(ctx.fromId), decidedAt: new Date(), statusNote: 'تأیید شد؛ در پنل تحریریه منتظر ثبت متن کامل خبر' },
   });
   if (updated.count === 0) {
     await answerCallbackQuery(ctx.callbackId, 'تصمیم قبلاً توسط مدیر دیگری ثبت شده است');
     return;
   }
 
-  // Job با کلید Idempotency سطح مقاله — هر خبر فقط یک‌بار بازنویسی می‌شود و فایل به همه چت‌ها می‌رود
-  const key = `article:${delivery.articleId}`;
-  const job = await db.editorialJob.upsert({
-    where: { idempotencyKey: key },
-    create: { deliveryId: delivery.id, idempotencyKey: key, state: 'QUEUED_FOR_AI' },
-    update: {},
-  });
+  // ثبت خبر در پنل تحریریه (نیوزروم) — Idempotent با کلید یکتا روی articleId
+  const article = delivery.article;
+  const src = SOURCE_BY_ID.get(article.sourceId);
+  try {
+    await db.newsroomArticle.upsert({
+      where: { articleId: article.id },
+      create: {
+        articleId: article.id,
+        deliveryId: delivery.id,
+        monitorId: delivery.monitorId,
+        url: article.canonicalUrl || article.url,
+        titleOriginal: article.titleOriginal,
+        description: article.description,
+        sourceId: article.sourceId,
+        sourceName: src?.nameFa ?? src?.nameEn ?? article.sourceId,
+        sourceDomain: article.sourceDomain,
+        language: article.language,
+        publishedAtUtc: article.publishedAtUtc,
+        keywords: delivery.keywords,
+        approvedBy: String(ctx.fromId),
+        status: 'approved',
+      },
+      update: {}, // خبر از قبل در نیوزروم موجود است
+    });
+  } catch (e) {
+    console.error('[editorial] newsroom upsert failed', e);
+  }
 
   // به‌روزرسانی پیام خبر در همه چت‌ها
   const rows = await db.telegramDelivery.findMany({ where: { articleId: delivery.articleId, messageId: { not: null }, state: 'APPROVED' } });
   for (const row of rows) {
     await Promise.resolve()
-      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n✅ <b>وضعیت: تأیید شد — بازنویسی تحریریه آغاز شد</b>'))
+      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n✅ <b>وضعیت: تأیید شد — در پنل تحریریه ثبت شد</b>\nبرای بازنویسی، متن کامل خبر را در پنل تحریریه ثبت کنید.'))
       .catch(() => {});
   }
-  await answerCallbackQuery(ctx.callbackId, 'خبر تأیید شد؛ بازنویسی با هوش مصنوعی آغاز شد');
-
-  // پردازش غیرهمزمان (نتیجه به همه چت‌ها ارسال می‌شود)
-  void processEditorialJob(job.id).catch(async (e) => {
-    await db.editorialJob.update({ where: { id: job.id }, data: { state: 'FAILED', lastError: (e as Error).message } }).catch(() => {});
-    await db.telegramDelivery.update({ where: { id: delivery.id }, data: { state: 'FAILED', statusNote: (e as Error).message } }).catch(() => {});
-  });
+  await answerCallbackQuery(ctx.callbackId, 'خبر تأیید و در پنل تحریریه ثبت شد');
 }
 
 function parseKw(json: string): string[] {
@@ -524,7 +537,7 @@ function RETRY_INSTRUCTION(errors: string[]): string {
 }
 
 /** استخراج و پارس JSON خروجی مدل (با تحمل Markdown) */
-function parseEditorialJson(raw: string): EditorialJson {
+export function parseEditorialJson(raw: string): EditorialJson {
   let text = raw.trim();
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fence) text = fence[1].trim();
