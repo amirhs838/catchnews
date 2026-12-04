@@ -32,17 +32,37 @@ export async function GET(req: NextRequest) {
         status: true,
         qualityScore: true,
         fullText: true,
+        publishedAt: true,
+        publishResult: true,
         createdAt: true,
         updatedAt: true,
       },
     });
     // فیلدهای سنگین از لیست حذف می‌شوند — فقط طول متن گزارش می‌شود
-    const rows = items.map((it) => ({
-      ...it,
-      fullText: undefined,
-      hasFullText: Boolean(it.fullText && it.fullText.trim().length > 0),
-      textLength: it.fullText?.length ?? 0,
-    }));
+    const rows = items.map((it) => {
+      // وضعیت ارسال به سایت — از publishResult ذخیره‌شده در زمان «ایجاد پست»
+      let publishOk: boolean | null = null;
+      let publishError = '';
+      if (it.publishResult) {
+        try {
+          const r = JSON.parse(it.publishResult) as { forwarded?: boolean; forwardError?: string };
+          if (typeof r.forwarded === 'boolean') publishOk = r.forwarded;
+          publishError = r.forwardError ?? '';
+        } catch {
+          // رکورد ناقص — بی‌اهمیت
+        }
+      }
+      return {
+        ...it,
+        fullText: undefined,
+        publishResult: undefined,
+        hasFullText: Boolean(it.fullText && it.fullText.trim().length > 0),
+        textLength: it.fullText?.length ?? 0,
+        publishedAt: it.publishedAt?.toISOString() ?? null,
+        publishOk,
+        publishError,
+      };
+    });
 
     const group = await db.newsroomArticle.groupBy({ by: ['status'], _count: { _all: true } });
     const counts: Record<string, number> = {};

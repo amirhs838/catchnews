@@ -71,6 +71,7 @@ interface NewsroomItem {
   status: string;
   publishedPayload: string | null;
   publishedAt: string | null;
+  publishResult: string | null;
 }
 
 interface PublishPayload {
@@ -164,6 +165,7 @@ export function NewsroomEditor({ id }: { id: number }) {
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
+    setForwardInfo(null);
     try {
       const res = await fetch(`/api/newsroom/${id}`, { cache: 'no-store' });
       const d = await res.json();
@@ -188,6 +190,15 @@ export function NewsroomEditor({ id }: { id: number }) {
         videoUrl: it.videoUrl ?? '',
       });
       setDirty(false);
+      // وضعیت ارسال به سایت از رکورد قبلی «ایجاد پست»
+      if (it.publishResult) {
+        try {
+          const r = JSON.parse(it.publishResult) as { forwarded?: boolean; forwardError?: string };
+          if (typeof r.forwarded === 'boolean') setForwardInfo({ forwarded: r.forwarded, forwardError: r.forwardError ?? '' });
+        } catch {
+          // رکورد ناقص — بی‌اهمیت
+        }
+      }
       if (it.publishedPayload) {
         try {
           setLastPayload(JSON.parse(it.publishedPayload) as PublishPayload);
@@ -740,6 +751,19 @@ export function NewsroomEditor({ id }: { id: number }) {
             {item.publishedPayload && (
               <Button variant="ghost" size="sm" className="h-9 gap-1.5 text-[12px]" onClick={() => setPayloadOpen(true)}>
                 <Braces className="h-4 w-4" /> JSON پست
+              </Button>
+            )}
+            {item.status === 'published' && forwardInfo && !forwardInfo.forwarded && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 border-destructive/40 text-[12px] text-destructive hover:bg-destructive/10"
+                onClick={publish}
+                disabled={publishing}
+                title={forwardInfo.forwardError || 'ارسال به endpoint سایت ناموفق بود — ارسال مجدد'}
+              >
+                {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                ارسال مجدد به سایت
               </Button>
             )}
             <Button variant="outline" size="sm" className="h-9 gap-1.5 text-[12px]" onClick={save} disabled={saving || !dirty}>

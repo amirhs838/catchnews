@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2, Trash2, PenLine } from 'lucide-react';
+import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2, Trash2, PenLine, PlugZap, CircleCheck, CircleX, BookOpen, CloudUpload, CloudOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -32,6 +32,9 @@ interface NewsroomListItem {
   qualityScore: number | null;
   hasFullText: boolean;
   textLength: number;
+  publishedAt: string | null;
+  publishOk: boolean | null;
+  publishError: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +75,8 @@ export default function NewsroomPage() {
   const [cfgUrl, setCfgUrl] = useState('');
   const [cfgToken, setCfgToken] = useState('');
   const [cfgSaving, setCfgSaving] = useState(false);
+  const [cfgTesting, setCfgTesting] = useState(false);
+  const [cfgTest, setCfgTest] = useState<{ ok: boolean; httpStatus: number; ms: number; error?: string; responseBody?: string } | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   // ساخت خبر دستی
   const [manualOpen, setManualOpen] = useState(false);
@@ -109,6 +114,26 @@ export default function NewsroomPage() {
       toast.error((e as Error).message);
     } finally {
       setCfgSaving(false);
+    }
+  }, [cfgUrl, cfgToken]);
+
+  // ── تست اتصال به endpoint سایت مقصد (قبل از ایجاد پست واقعی) ──
+  const testConnection = useCallback(async () => {
+    setCfgTesting(true);
+    setCfgTest(null);
+    try {
+      const res = await fetch('/api/newsroom/publish-config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: cfgUrl.trim(), token: cfgToken.trim() }),
+      });
+      const d = await res.json();
+      setCfgTest({ ok: Boolean(d.ok), httpStatus: d.httpStatus ?? 0, ms: d.ms ?? 0, error: d.error, responseBody: d.responseBody });
+      if (d.ok) toast.success('اتصال به سایت موفق بود', { description: `HTTP ${d.httpStatus} — ${d.ms}ms` });
+    } catch (e) {
+      setCfgTest({ ok: false, httpStatus: 0, ms: 0, error: (e as Error).message });
+    } finally {
+      setCfgTesting(false);
     }
   }, [cfgUrl, cfgToken]);
 
@@ -231,14 +256,22 @@ export default function NewsroomPage() {
         {cfgOpen && (
           <Card className="border-dashed">
             <CardContent className="space-y-3 p-4">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Rocket className="h-4 w-4 text-primary" aria-hidden />
                 <h3 className="text-[13px] font-bold">اتصال به سایت (اختیاری)</h3>
+                <Link
+                  href="/newsroom/integration"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mr-auto flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <BookOpen className="h-3 w-3" aria-hidden /> راهنمای اتصال برای کارشناس سایت
+                </Link>
               </div>
               <p className="text-[12px] leading-6 text-muted-foreground">
                 در صورت تنظیم، دکمه «ایجاد پست» payload استاندارد را با POST به این آدرس ارسال می‌کند (هدر Authorization: Bearer). اگر خالی باشد، payload فقط ذخیره می‌شود و از مسیر
                 <code dir="ltr" className="mx-1 rounded bg-muted px-1">POST /api/newsroom/[id]/publish</code>
-                قابل مصرف است.
+                قابل مصرف است. کارشناس سایت باید endpoint را طبق <Link href="/newsroom/integration" target="_blank" rel="noreferrer" className="text-primary underline">راهنمای اتصال</Link> راه‌اندازی کند.
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1.5">
@@ -250,12 +283,40 @@ export default function NewsroomPage() {
                   <Input value={cfgToken} onChange={(e) => setCfgToken(e.target.value)} placeholder="Secret token" dir="ltr" className="text-left text-[12px]" type="password" />
                 </div>
               </div>
-              <div className="flex justify-start">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={saveConfig} disabled={cfgSaving} className="gap-1.5">
                   {cfgSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
                   ذخیره تنظیمات
                 </Button>
+                <Button size="sm" variant="outline" onClick={testConnection} disabled={cfgTesting || !cfgUrl.trim()} className="gap-1.5">
+                  {cfgTesting ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlugZap className="h-4 w-4" />}
+                  {cfgTesting ? 'در حال تست…' : 'تست اتصال'}
+                </Button>
+                {!cfgUrl.trim() && <span className="text-[11px] text-muted-foreground">برای تست اتصال ابتدا آدرس endpoint را وارد کنید</span>}
               </div>
+
+              {cfgTest && (
+                <div
+                  role="status"
+                  className={`rounded-lg border p-3 text-[12px] leading-6 ${
+                    cfgTest.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800' : 'border-destructive/40 bg-destructive/10 text-destructive'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    {cfgTest.ok ? <CircleCheck className="h-4 w-4" aria-hidden /> : <CircleX className="h-4 w-4" aria-hidden />}
+                    {cfgTest.ok
+                      ? `اتصال موفق — سایت مقصد پاسخ داد (HTTP ${faNum(cfgTest.httpStatus)} — ${faNum(cfgTest.ms)} میلی‌ثانیه)`
+                      : `اتصال ناموفق${cfgTest.httpStatus ? ` (HTTP ${faNum(cfgTest.httpStatus)})` : ''}`}
+                  </div>
+                  {!cfgTest.ok && cfgTest.error && <p className="mt-1 whitespace-pre-wrap break-all" dir="auto">{cfgTest.error}</p>}
+                  {!cfgTest.ok && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      کارشناس سایت باید endpoint مطابق <Link href="/newsroom/integration" target="_blank" rel="noreferrer" className="text-primary underline">راهنمای اتصال</Link> راه‌اندازی کند و برای هر POST حتی ping پاسخ 2xx با <code dir="ltr">{"{"}"ok":true{"}"}</code> بدهد.
+                    </p>
+                  )}
+                  {cfgTest.ok && cfgTest.responseBody && <p className="mt-1 truncate text-[11px] opacity-70" dir="ltr">{cfgTest.responseBody}</p>}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -347,6 +408,23 @@ export default function NewsroomPage() {
                           <Sparkles className="h-3 w-3" aria-hidden /> بازنویسی‌شده
                         </span>
                       )}
+                      {it.status === 'published' &&
+                        (it.publishOk === true ? (
+                          <span className="flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-700" title="payload با موفقیت به endpoint سایت ارسال شد">
+                            <CloudUpload className="h-3 w-3" aria-hidden /> ارسال‌شده به سایت
+                          </span>
+                        ) : it.publishOk === false ? (
+                          <span
+                            className="flex items-center gap-1 rounded-md bg-destructive/10 px-2 py-0.5 text-[11px] text-destructive"
+                            title={it.publishError || 'ارسال به endpoint سایت ناموفق بود — از صفحه ویرایش دوباره تلاش کنید'}
+                          >
+                            <CloudOff className="h-3 w-3" aria-hidden /> خطای ارسال به سایت
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 rounded-md bg-zinc-500/10 px-2 py-0.5 text-[11px] text-zinc-600" title="payload ذخیره شد — endpoint سایت تنظیم نشده یا نتیجه ارسال ثبت نشده">
+                            <FileText className="h-3 w-3" aria-hidden /> payload ذخیره شد
+                          </span>
+                        ))}
                       <Link
                         href={`/newsroom/${it.id}`}
                         className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground transition-colors group-hover:text-primary"
