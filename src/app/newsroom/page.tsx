@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ExternalLink, RefreshCw, Satellite, Sparkles, ChevronLeft, FileText, CheckCircle2, Loader2, Rocket, Settings2, Trash2, PenLine } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { faNum, jalaliDate, tehranTime, relativeFa } from '@/lib/news/format-client';
@@ -58,6 +61,7 @@ function parseKw(json: string): string[] {
 }
 
 export default function NewsroomPage() {
+  const router = useRouter();
   const [items, setItems] = useState<NewsroomListItem[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('all');
@@ -69,6 +73,12 @@ export default function NewsroomPage() {
   const [cfgToken, setCfgToken] = useState('');
   const [cfgSaving, setCfgSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  // ساخت خبر دستی
+  const [manualOpen, setManualOpen] = useState(false);
+  const [mTitle, setMTitle] = useState('');
+  const [mUrl, setMUrl] = useState('');
+  const [mText, setMText] = useState('');
+  const [creating, setCreating] = useState(false);
 
   const loadConfig = useCallback(() => {
     fetch('/api/newsroom/publish-config', { cache: 'no-store' })
@@ -151,6 +161,36 @@ export default function NewsroomPage() {
     [load],
   );
 
+  // ── ساخت خبر دستی: متن خام ادمین + تکمیل خودکار با هوش مصنوعی ──
+  const createManual = useCallback(async () => {
+    if (mText.trim().length < 80) {
+      toast.error('متن خبر بسیار کوتاه است — حداقل ۸۰ نویسه لازم است');
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await fetch('/api/newsroom/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: mTitle, url: mUrl, rawText: mText }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'ساخت خبر ناموفق بود');
+      toast.success(d.rewritten ? 'خبر ساخته و با هوش مصنوعی بازنویسی شد' : 'خبر ثبت شد', {
+        description: d.warning ?? (d.rewritten ? 'برای بازبینی نهایی ادامه ویرایش را بزنید' : 'بازنویسی خودکار انجام نشد — از صفحه ویرایش دوباره تلاش کنید'),
+      });
+      setManualOpen(false);
+      setMTitle('');
+      setMUrl('');
+      setMText('');
+      router.push(`/newsroom/${d.id}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setCreating(false);
+    }
+  }, [mText, mTitle, mUrl, router]);
+
   return (
     <div className="flex min-h-screen flex-col bg-muted/30">
       {/* هدر پنل */}
@@ -164,6 +204,10 @@ export default function NewsroomPage() {
             <p className="hidden text-[11px] text-muted-foreground sm:block">اخبار تأییدشده تحریریه — از ثبت متن تا ایجاد پست</p>
           </div>
           <div className="mr-auto flex items-center gap-2">
+            <Button size="sm" className="h-8 gap-1.5 text-[12px]" onClick={() => setManualOpen(true)}>
+              <PenLine className="h-3.5 w-3.5" aria-hidden />
+              ساخت خبر دستی
+            </Button>
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-[12px]" onClick={() => setCfgOpen((v) => !v)} aria-expanded={cfgOpen}>
               <Settings2 className="h-3.5 w-3.5" />
               تنظیمات انتشار
@@ -309,15 +353,17 @@ export default function NewsroomPage() {
                       >
                         ادامه ویرایش <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
                       </Link>
-                      <a
-                        href={it.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        aria-label="باز کردن خبر اصلی در تب جدید"
-                      >
-                        <ExternalLink className="h-3 w-3" aria-hidden /> خبر اصلی
-                      </a>
+                      {it.url.startsWith('http') && (
+                        <a
+                          href={it.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          aria-label="باز کردن خبر اصلی در تب جدید"
+                        >
+                          <ExternalLink className="h-3 w-3" aria-hidden /> خبر اصلی
+                        </a>
+                      )}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <button
@@ -360,6 +406,63 @@ export default function NewsroomPage() {
           </ul>
         )}
       </main>
+
+      {/* دیالوگ ساخت خبر دستی */}
+      <Dialog open={manualOpen} onOpenChange={(v) => !creating && setManualOpen(v)}>
+        <DialogContent className="max-w-2xl max-h-[92vh] overflow-hidden flex flex-col gap-3" dir="rtl">
+          <DialogHeader className="shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-[15px]">
+              <PenLine className="h-4 w-4 text-primary" aria-hidden />
+              ساخت خبر دستی
+            </DialogTitle>
+            <DialogDescription className="text-[12px] leading-6">
+              متن خام خبر را بنویسید یا بچسبانید — هوش مصنوعی طبق مسترپرامپت تحریریه، تیتر، لید، بدنه، دسته‌بندی، برچسب‌ها و سئو را کامل می‌کند. خبر پس از ساخت به فهرست نیوزروم اضافه و صفحه ویرایش باز می‌شود.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid shrink-0 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-[12px]">عنوان خبر (اختیاری)</Label>
+              <Input value={mTitle} onChange={(e) => setMTitle(e.target.value)} placeholder="تیتر پیشنهادی — اگر خالی باشد از متن برداشته می‌شود" className="text-[13px]" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[12px]">لینک منبع (اختیاری)</Label>
+              <Input dir="ltr" value={mUrl} onChange={(e) => setMUrl(e.target.value)} placeholder="https://example.com/news/..." className="text-left text-[13px]" />
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-[12px]">متن خام خبر *</Label>
+              <span className={`text-[11px] tabular-nums ${mText.trim().length < 80 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {faNum(mText.length)} نویسه — حداقل {faNum(80)}
+              </span>
+            </div>
+            <Textarea
+              value={mText}
+              onChange={(e) => setMText(e.target.value)}
+              placeholder={'متن کامل خبر را اینجا بنویسید یا بچسبانید…\n\nمیان‌تیترها را با ## در ابتدای خط جدا کنید (اختیاری — هوش مصنوعی خودش بدنه را ساختار می‌دهد).'}
+              className="min-h-[220px] flex-1 resize-none text-[13px] leading-7 news-scroll"
+              aria-label="متن خام خبر"
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              پس از ساخت، همه فیلدها در صفحه ویرایش قابل اصلاح هستند؛ قبل از «ایجاد پست» بازبینی کنید.
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="h-9" onClick={() => setManualOpen(false)} disabled={creating}>
+                انصراف
+              </Button>
+              <Button size="sm" className="h-9 gap-1.5" onClick={createManual} disabled={creating || mText.trim().length < 80}>
+                {creating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />}
+                {creating ? 'در حال ساخت…' : 'ساخت خبر با هوش مصنوعی'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <footer className="mt-auto border-t bg-muted/40 py-4">
         <div className="mx-auto max-w-6xl px-4 text-center text-[11px] leading-5 text-muted-foreground">
