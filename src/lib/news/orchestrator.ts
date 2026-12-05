@@ -7,7 +7,7 @@
 import { createJob, getJob, emit, finishJob, stopJob, publish, type RunningJob } from './job-store';
 import { validateDomain, SOURCE_FEEDS, type SourceDef } from './sources';
 import { getActiveSources } from './source-registry';
-import { buildQueryForSource, relevanceKeywords, excludedTerms } from './query-builder';
+import { buildQueriesForSource, relevanceKeywords, excludedTerms } from './query-builder';
 import { searxngSearch, type SearxngResult } from './searxng-client';
 import { resolveWithoutFetch, resolveWithMetadata, fetchDateFromMetadata } from './date-resolver';
 import { scoreRelevance } from './relevance';
@@ -374,8 +374,10 @@ async function runJob(job: RunningJob): Promise<void> {
     let unresponsive: string[] = [];
 
     try {
-      const built = buildQueryForSource(source, req, translated);
-      if (!built) {
+      // فهرست کوئری‌های رسانه — برای پایش‌های معمولی یک کوئری؛
+      // برای فهرست‌های بلند کالایی چند کوئری جایگزین (chunk) ساخته می‌شود
+      const builtList = buildQueriesForSource(source, req, translated);
+      if (builtList.length === 0) {
         st.status = 'no_result';
         st.error = 'عبارت جست‌وجویی برای زبان این رسانه تعریف نشده است';
         st.checkedAt = new Date().toISOString();
@@ -386,54 +388,88 @@ async function runJob(job: RunningJob): Promise<void> {
       const seenUrls = new Set<string>();
       let accepted = 0;
 
-      for (const category of ['news', 'general'] as const) {
-        const maxPages = category === 'news' ? pages.news : pages.general;
-        for (let pageno = 1; pageno <= maxPages; pageno++) {
-          if (job.stopped || Date.now() - started > JOB_MAX_MS[req.mode]) break;
-          const res = await searxngSearch({
-            q: built.q,
-            language: built.language,
-            categories: category,
-            timeRange: sxTimeRange,
-            pageno,
-            timeoutMs: REQUEST_TIMEOUT_MS,
-          });
-          if (!res.ok || !res.data) {
-            errors++;
-            unresponsive.push(`${category}: ${res.error ?? 'پاسخ نامعتبر'}`);
-            break;
-          }
-          const results = res.data.results ?? [];
-          unresponsive.push(...(res.data.unresponsive_engines ?? []).map(([e, r]) => `${category}/${e}: ${r}`));
-          if (results.length === 0) break; // صفحه بعدی وجود ندارد
-
-          st.status = 'validating';
-          publish(job, { type: 'source', status: { ...st } });
-
-          for (const r of results) {
-            if (job.stopped) break;
-            const url = r.url?.trim();
-            const title = (r.title || '').trim();
-            if (!url || !title) continue;
-            if (seenUrls.has(url)) continue;
-            seenUrls.add(url);
-            rawCount++;
-            const ok = await processRawItem({
-              source,
-              url,
-              title,
-              content: r.content,
-              engine: r.engine || 'unknown',
-              publishedDate: r.publishedDate ?? null,
-              pubdate: r.pubdate,
-              thumbnail: r.thumbnail || r.img_src || null,
+      for (const built of builtList) {
+        if (job.stopped || Date.now() - started > JOB_MAX_MS[req.mode]) break;
+        for (const category of ['news', 'general'] as const) {
+          const maxPages = category === 'news' ? pages.news : pages.general;
+          for (let pageno = 1; pageno <= maxPages; pageno++) {
+            if (job.stopped || Date.now() - started > JOB_MAX_MS[req.mode]) break;
+            const res = await searxngSearch({
+              q: built.q,
+              language: built.language,
+              categories: category,
+              timeRange: sxTimeRange,
+              pageno,
+              timeoutMs: REQUEST_TIMEOUT_MS,
             });
-            if (ok) accepted++;
+            if (!res.ok || !res.data) {
+              errors++;
+              unresponsive.push(`${category}: ${res.error ?? 'پاسخ نامعتبر'}`);
+              break;
+            }
+            const results = res.data.results ?? [];
+            unresponsive.push(...(res.data.unresponsive_engines ?? []).map(([e, r]) => `${category}/${e}: ${r}`));
+            if (results.length === 0) break; // صفحه بعدی وجود ندارد
+
+            st.status = 'validating';
+            publish(job, { type: 'source', status: { ...st } });
+
+            for (const r of results) {
+              if (job.stopped) break;
+              const url = r.url?.trim();
+              const title = (r.title || '').trim();
+              if (!url || !title) continue;
+              if (seenUrls.has(url)) continue;
+              seenUrls.add(url);
+              rawCount++;
+              const ok = await processRawItem({
+                source,
+                url,
+                title,
+                content: r.content,
+                engine: r.engine || 'unknown',
+                publishedDate: r.publishedDate ?? null,
+                pubdate: r.pubdate,
+                thumbnail: r.thumbnail || r.img_src || null,
+              });
+              if (ok) accepted++;
+            }
+            // توقف در صورت کاهش شدید نتایج تازه
+            if (pageno === 1 && results.length < 5) break;
           }
-          // توقف در صورت کاهش شدید نتایج تازه
-          if (pageno === 1 && results.length < 5) break;
+          if (job.stopped) break;
         }
-        if (job.stopped) break;
+
+        // ── مکمل Bing News RSS برای رسانه‌های خارجی ──
+        // موتورهای جست‌وجو نتایج خارجی را بدون تاریخ دقیق می‌دهند و در
+        // پنجره‌های پایش (بازه سفارشی) همه رد می‌شوند؛ فید Bing با تاریخ
+        // دقیق RFC 822 و مرتب‌سازی جدیدترین، تازگی را تضمین می‌کند.
+        if (!job.stopped && source.language === 'en' && built.q) {
+          // فقط اگر بودجه زمانی job اجازه دهد (فید با timeout کوتاه)
+          if (Date.now() - started < JOB_MAX_MS[req.mode] - 9000) {
+            try {
+              const feedItems = await fetchForeignNewsRss(built.q, 8000);
+              for (const item of feedItems) {
+                if (job.stopped) break;
+                if (!item.link) continue;
+                if (seenUrls.has(item.link)) continue;
+                seenUrls.add(item.link);
+                rawCount++;
+                const ok = await processRawItem({
+                  source,
+                  url: item.link,
+                  title: item.title,
+                  content: item.description,
+                  engine: 'bing-rss',
+                  publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
+                  pubdate: item.pubDate ?? undefined,
+                  thumbnail: null,
+                });
+                if (ok) accepted++;
+              }
+            } catch { /* خرابی فید مانع ادامه نیست */ }
+          }
+        }
       }
 
       // ── مکمل RSS (فید رسمی رسانه‌های ایرانی یا فید دلخواه رسانه سفارشی) ──
@@ -454,37 +490,6 @@ async function runJob(job: RunningJob): Promise<void> {
                 title: item.title,
                 content: item.description,
                 engine: 'rss',
-                publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
-                pubdate: item.pubDate ?? undefined,
-                thumbnail: null,
-              });
-              if (ok) accepted++;
-            }
-          } catch { /* خرابی فید مانع ادامه نیست */ }
-        }
-      }
-
-      // ── مکمل Bing News RSS برای رسانه‌های خارجی ──
-      // موتورهای جست‌وجو نتایج خارجی را بدون تاریخ دقیق می‌دهند و در
-      // پنجره‌های پایش (بازه سفارشی) همه رد می‌شوند؛ فید Bing با تاریخ
-      // دقیق RFC 822 و مرتب‌سازی جدیدترین، تازگی را تضمین می‌کند.
-      if (!job.stopped && source.language === 'en' && built.q) {
-        // فقط اگر بودجه زمانی job اجازه دهد (فید با timeout کوتاه)
-        if (Date.now() - started < JOB_MAX_MS[req.mode] - 9000) {
-          try {
-            const feedItems = await fetchForeignNewsRss(built.q, 8000);
-            for (const item of feedItems) {
-              if (job.stopped) break;
-              if (!item.link) continue;
-              if (seenUrls.has(item.link)) continue;
-              seenUrls.add(item.link);
-              rawCount++;
-              const ok = await processRawItem({
-                source,
-                url: item.link,
-                title: item.title,
-                content: item.description,
-                engine: 'bing-rss',
                 publishedDate: item.date?.utc ? item.date.utc.toISOString() : null,
                 pubdate: item.pubDate ?? undefined,
                 thumbnail: null,

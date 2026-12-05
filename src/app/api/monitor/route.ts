@@ -24,6 +24,9 @@ function serialize(m: {
   threadId: number | null;
   baselineDone: boolean;
   overlapMin: number;
+  presetKey: string | null;
+  familyKey: string | null;
+  sendMode: string;
   active: boolean;
   lastRunAt: Date | null;
   lastResult: string | null;
@@ -57,6 +60,9 @@ function serialize(m: {
     threadId: m.threadId,
     baselineDone: m.baselineDone,
     overlapMin: m.overlapMin,
+    presetKey: m.presetKey,
+    familyKey: m.familyKey,
+    sendMode: m.sendMode,
     active: m.active,
     lastRunAt: m.lastRunAt?.toISOString() ?? null,
     nextRunAt,
@@ -82,6 +88,15 @@ export async function POST(req: NextRequest) {
     const en = String(b.enKeyword ?? '').trim().slice(0, 200);
     if (!fa && !en) return NextResponse.json({ error: 'حداقل یک کلمه کلیدی الزامی است' }, { status: 400 });
 
+    // ── مترادف‌ها: هیچ عبارتی بی‌صدا ناقص یا حذف نمی‌شود ──
+    // حداکثر طول برای جلوگیری از سوءاستفاده؛ عبور از حد = خطای صریح، نه برش بی‌صدا
+    const MAX_SYNONYMS_CHARS = 20000;
+    const faSyn = String(b.faSynonyms ?? '').trim();
+    const enSyn = String(b.enSynonyms ?? '').trim();
+    if (faSyn.length > MAX_SYNONYMS_CHARS || enSyn.length > MAX_SYNONYMS_CHARS) {
+      return NextResponse.json({ error: `مترادف‌ها بیش از حد مجاز است (سقف ${MAX_SYNONYMS_CHARS} کاراکتر)` }, { status: 400 });
+    }
+
     // فاصله دستی: هر عدد صحیح ۱..۱۴۴۰ (پیش‌فرض ۱۵ دقیقه)
     let intervalMin = Number(b.intervalMin ?? 15);
     if (!Number.isFinite(intervalMin)) intervalMin = 15;
@@ -96,8 +111,8 @@ export async function POST(req: NextRequest) {
         name: String(b.name ?? '').trim().slice(0, 120),
         faKeyword: fa || null,
         enKeyword: en || null,
-        faSynonyms: String(b.faSynonyms ?? '').slice(0, 400),
-        enSynonyms: String(b.enSynonyms ?? '').slice(0, 400),
+        faSynonyms: faSyn,
+        enSynonyms: enSyn,
         exclude: String(b.exclude ?? '').slice(0, 200),
         timeRange: String(b.timeRange ?? 'h24').slice(0, 20),
         sources: JSON.stringify(sources),
@@ -108,6 +123,14 @@ export async function POST(req: NextRequest) {
         active: b.active !== false,
       },
     });
+
+    // ── تأیید بازخوانی: داده ذخیره‌شده با ورودی مقایسه می‌شود ──
+    const back = await db.monitoredKeyword.findUnique({ where: { id: item.id } });
+    if (!back || back.faSynonyms !== faSyn || back.enSynonyms !== enSyn) {
+      console.error('[api/monitor] synonym readback mismatch', { id: item.id });
+      return NextResponse.json({ error: 'ثبت کامل مترادف‌ها تأیید نشد — لطفاً دوباره تلاش کنید', id: item.id }, { status: 500 });
+    }
+
     return NextResponse.json({ ok: true, id: item.id });
   } catch (e) {
     console.error('[api/monitor] create error', e);
@@ -121,6 +144,7 @@ export async function PATCH(req: NextRequest) {
     const id = Number(b.id);
     if (!Number.isFinite(id)) return NextResponse.json({ error: 'شناسه الزامی است' }, { status: 400 });
 
+    const MAX_SYNONYMS_CHARS = 20000;
     const data: Record<string, unknown> = {};
     if (b.active !== undefined) data.active = !!b.active;
     if (b.intervalMin !== undefined) {
@@ -132,8 +156,17 @@ export async function PATCH(req: NextRequest) {
     if (b.name !== undefined) data.name = String(b.name).trim().slice(0, 120);
     if (b.faKeyword !== undefined) data.faKeyword = String(b.faKeyword).trim().slice(0, 200) || null;
     if (b.enKeyword !== undefined) data.enKeyword = String(b.enKeyword).trim().slice(0, 200) || null;
-    if (b.faSynonyms !== undefined) data.faSynonyms = String(b.faSynonyms).slice(0, 400);
-    if (b.enSynonyms !== undefined) data.enSynonyms = String(b.enSynonyms).slice(0, 400);
+    // مترادف‌ها: بدون برش — هیچ عبارتی بی‌صدا ناقص نمی‌شود
+    if (b.faSynonyms !== undefined) {
+      const v = String(b.faSynonyms).trim();
+      if (v.length > MAX_SYNONYMS_CHARS) return NextResponse.json({ error: 'مترادف‌های فارسی بیش از حد مجاز است' }, { status: 400 });
+      data.faSynonyms = v;
+    }
+    if (b.enSynonyms !== undefined) {
+      const v = String(b.enSynonyms).trim();
+      if (v.length > MAX_SYNONYMS_CHARS) return NextResponse.json({ error: 'مترادف‌های انگلیسی بیش از حد مجاز است' }, { status: 400 });
+      data.enSynonyms = v;
+    }
     if (b.exclude !== undefined) data.exclude = String(b.exclude).slice(0, 200);
     if (b.timeRange !== undefined) data.timeRange = String(b.timeRange).slice(0, 20);
     if (b.sources !== undefined && Array.isArray(b.sources)) data.sources = JSON.stringify((b.sources as unknown[]).slice(0, 30).map(String));
@@ -143,6 +176,16 @@ export async function PATCH(req: NextRequest) {
     }
 
     await db.monitoredKeyword.update({ where: { id }, data });
+
+    // ── تأیید بازخوانی مترادف‌ها ──
+    if (data.faSynonyms !== undefined || data.enSynonyms !== undefined) {
+      const back = await db.monitoredKeyword.findUnique({ where: { id } });
+      if (!back || (data.faSynonyms !== undefined && back.faSynonyms !== data.faSynonyms) || (data.enSynonyms !== undefined && back.enSynonyms !== data.enSynonyms)) {
+        console.error('[api/monitor] synonym readback mismatch (patch)', { id });
+        return NextResponse.json({ error: 'ثبت کامل مترادف‌ها تأیید نشد — لطفاً دوباره تلاش کنید' }, { status: 500 });
+      }
+    }
+
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error('[api/monitor] update error', e);

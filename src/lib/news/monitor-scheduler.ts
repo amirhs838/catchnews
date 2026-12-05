@@ -2,9 +2,12 @@
 // Monitor Scheduler — زمان‌بندی سمت سرور (مستقل از مرورگر)
 // - با instrumentation روی شروع سرور فعال می‌شود
 // - وضعیت در دیتابیس ذخیره می‌شود؛ پس از Restart خودکار ادامه می‌یابد
-// - بار اول هر پایش فقط Baseline ثبت می‌کند (گروه با اخبار قدیمی پر نمی‌شود)
+// - بار اول هر پایش فقط Baseline ثبت می‌کند (و فقط پس از اجرای موفق تکمیل می‌شود)
 // - پنجره زمانی هم‌پوشان برای جبران تأخیر ایندکس موتورها
 // - خبر تکراری هرگز دوباره ارسال نمی‌شود (unique constraint)
+// - مترادف‌ها عبارت کامل می‌مانند («نفت گاز» هرگز به «نفت» و «گاز» نمی‌شکند)
+// - پایش‌های Preset کالایی: برچسب محصول/گرید + شواهد + گیت تطبیق‌دهنده واژه‌نامه
+// - حالت ارسال single: صف ارسال تکی با فاصله ۵ ثانیه و رعایت Retry-After در 429
 // ─────────────────────────────────────────────────────────────
 
 import { db } from '@/lib/db';
@@ -13,12 +16,18 @@ import { getJob } from './job-store';
 import { getTelegramSettings, getConfiguredChats, sendMessage, buildArticleMessage, approveKeyboard, getUpdates, buildDigestMessage, type DigestEntry } from './telegram';
 import { handleTelegramCallback, processEditorialJob } from './editorial';
 import { articleMatchesKeywords } from './keyword-match';
+import { splitPhraseList, joinPhraseList } from './normalize';
+import { COMMODITY_PRESET_KEY } from './commodity-preset';
+import { getCommodityFamily } from './commodity-glossary';
+import { matchProductFamily, type ProductMatch } from './product-match';
 import { SOURCE_BY_ID } from './sources';
+import { TelegramError } from './telegram';
 import type { ArticleDTO, SearchRequest } from './types';
 
 const TICK_MS = 30_000; // هر ۳۰ ثانیه بررسی مانیتورهای سررسیدشده + تلگرام
 const MAX_MONITOR_RUNS_PER_TICK = 2;
-const MAX_TELEGRAM_SENDS_PER_TICK = 12; // حداکثر خبر جدید ارسالی به هر چت در هر تیک
+const MAX_TELEGRAM_SENDS_PER_TICK = 12; // حداکثر خبر جدید ارسالی به هر چت در هر تیک (حالت digest)
+const MAX_SINGLE_QUEUE_PER_RUN = 60; // حداکثر صف ارسال تکی در هر اجرای پایش
 // جبران تأخیر ایندکس موتورهای جست‌وجو برای رسانه‌های خارجی:
 // اندازه‌گیری واقعی نشان داد Bing News RSS تازه‌ترین اخبار رویترز/بلومبرگ/WSJ را
 // با تأخیر ۸ تا ۱۴ ساعت ایندکس می‌کند؛ پنجره‌های هم‌پوشان کوتاه (۲ تا ۴ ساعت)
@@ -30,18 +39,35 @@ const ENGINE_LAG_COMPENSATION_MIN = 1440; // دقیقه — ۲۴ ساعت
 // ۲ یا ۳ خبر را با هم می‌فرستد تا تعداد پیام‌ها منفجر نشود
 const DIGEST_THRESHOLD = 6; // بیش از ۶ خبر در یک تیک → پیام گروهی
 const DIGEST_BATCH_SIZE = 3; // هر پیام گروهی حداکثر ۳ خبر
+// ارسال تکی با فاصله زمانی (دستور کاربر: تکی تکی با فاصله ۵ ثانیه)
+export const TELEGRAM_SEND_SPACING_MS = 5000;
 
 interface SchedulerState {
   timer?: ReturnType<typeof setInterval>;
+  drainTimer?: ReturnType<typeof setInterval>;
   ticking: boolean;
   polling: boolean;
+  draining: boolean;
   telegramOffset: number | null;
   lastTelegramPollAt: number;
+  lastSendAt: number;
+  backoffUntil: number; // توقف ارسال تا این زمان (429 تلگرام)
+  consecutive429: number;
   runningMonitors: Set<number>; // پایش‌های در حال اجرا — جلوگیری از اجرای موازی
 }
 
 const g = globalThis as unknown as { __petroMonitorScheduler?: SchedulerState };
-const state: SchedulerState = (g.__petroMonitorScheduler ??= { ticking: false, polling: false, telegramOffset: null, lastTelegramPollAt: 0, runningMonitors: new Set() });
+const state: SchedulerState = (g.__petroMonitorScheduler ??= {
+  ticking: false,
+  polling: false,
+  draining: false,
+  telegramOffset: null,
+  lastTelegramPollAt: 0,
+  lastSendAt: 0,
+  backoffUntil: 0,
+  consecutive429: 0,
+  runningMonitors: new Set(),
+});
 
 /** شروع Scheduler — فقط یک بار در هر پروسه */
 export function startMonitorScheduler(): void {
@@ -50,12 +76,23 @@ export function startMonitorScheduler(): void {
     void tick().catch(() => {});
   }, TICK_MS);
   console.log('[monitor-scheduler] started — tick every 30s');
+  // صف ارسال تکی تلگرام — مستقل از تیک، با فاصله زمانی ثابت بین پیام‌ها
+  if (!state.drainTimer) {
+    state.drainTimer = setInterval(() => {
+      void drainQueuedTelegram().catch(() => {});
+    }, 1000);
+    console.log('[monitor-scheduler] telegram single-send queue drain started (spacing 5s)');
+  }
 }
 
 export function stopMonitorScheduler(): void {
   if (state.timer) {
     clearInterval(state.timer);
     state.timer = undefined;
+  }
+  if (state.drainTimer) {
+    clearInterval(state.drainTimer);
+    state.drainTimer = undefined;
   }
 }
 
@@ -124,6 +161,100 @@ async function pollTelegram(): Promise<void> {
   }
 }
 
+// ─── ارسال تکی تلگرام با فاصله زمانی (صف پایش‌های حالت single) ──
+
+/** تراز صف: هر فراخوانی حداکثر یک پیام؛ فاصله ۵ ثانیه بین پیام‌ها؛
+ *  در 429 زمان Retry-After + وقفه افزایشی رعایت می‌شود. */
+export async function drainQueuedTelegram(): Promise<void> {
+  if (state.draining) return;
+  const now = Date.now();
+  if (now < state.backoffUntil) return;
+  if (state.lastSendAt > 0 && now - state.lastSendAt < TELEGRAM_SEND_SPACING_MS) return;
+  state.draining = true;
+  try {
+    const monitors = await db.monitoredKeyword.findMany({ where: { sendMode: 'single', active: true }, select: { id: true } });
+    if (monitors.length === 0) return;
+    const monitorIds = monitors.map((m) => m.id);
+    const row = await db.telegramDelivery.findFirst({
+      where: { state: 'QUEUED_FOR_TELEGRAM', monitorId: { in: monitorIds } },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!row) return;
+    const settings = await getTelegramSettings();
+    if (!settings.botToken || !settings.chatId) return;
+    const article = await db.article.findUnique({ where: { id: row.articleId } });
+    if (!article) {
+      await db.telegramDelivery.delete({ where: { id: row.id } }).catch(() => {});
+      return;
+    }
+    // برچسب‌ها و شواهد تازه خوانده می‌شوند — اگر خبر در چند خانواده مطابق شده باشد
+    // همه برچسب‌های شناخته‌شده تا لحظه ارسال در یک پیام می‌آیند
+    const labels = safeParse<string[]>(row.keywords || '[]', []);
+    const evidence = safeParse<ProductMatch[]>(article.labelEvidence || '[]', []);
+    const dto = articleRowToDto(article);
+    try {
+      const msg = await sendMessage(
+        row.chatId,
+        buildArticleMessage(dto, labels, evidence),
+        { replyMarkup: approveKeyboard(row.id), threadId: row.threadId ?? settings.threadId, replyTo: null },
+      );
+      await db.telegramDelivery.update({
+        where: { id: row.id },
+        data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'در انتظار تصمیم تحریریه' },
+      });
+      state.consecutive429 = 0;
+      state.lastSendAt = Date.now();
+    } catch (e) {
+      if (e instanceof TelegramError && e.code === 429) {
+        // Retry-After تلگرام + وقفه افزایشی
+        const m = e.description.match(/retry after (\d+)/i);
+        const retryAfterSec = m ? Number(m[1]) : 5;
+        state.consecutive429++;
+        state.backoffUntil = Date.now() + (retryAfterSec + state.consecutive429 * 5) * 1000;
+        console.log(`[monitor-scheduler] telegram 429 — retry after ${retryAfterSec}s (backoff until ${new Date(state.backoffUntil).toISOString()})`);
+        return; // ردیف در صف می‌ماند و پس از وقفه دوباره تلاش می‌شود
+      }
+      const note = (e as Error).message.slice(0, 180);
+      await db.telegramDelivery.update({ where: { id: row.id }, data: { state: 'FAILED', statusNote: note } }).catch(() => {});
+      state.lastSendAt = Date.now();
+    }
+  } finally {
+    state.draining = false;
+  }
+}
+
+function articleRowToDto(article: {
+  id: number; fingerprint: string; sourceId: string; sourceDomain: string; titleOriginal: string; titlePersian: string | null;
+  description: string | null; url: string; canonicalUrl: string; language: string; publishedAtUtc: Date | null;
+}): ArticleDTO {
+  return {
+    id: article.id,
+    fingerprint: article.fingerprint,
+    sourceId: article.sourceId,
+    sourceName: SOURCE_BY_ID.get(article.sourceId)?.nameFa ?? article.sourceId,
+    sourceNameEn: article.sourceId,
+    sourceDomain: article.sourceDomain,
+    titleOriginal: article.titleOriginal,
+    titlePersian: article.titlePersian,
+    description: article.description,
+    url: article.url,
+    canonicalUrl: article.canonicalUrl,
+    language: article.language,
+    publishedAtUtc: article.publishedAtUtc?.toISOString() ?? null,
+    dateOnly: null,
+    dateSource: null,
+    datePrecision: null,
+    dateConfidence: null,
+    publicAccessStatus: 'public_verified',
+    relevanceScore: 0,
+    matchedKeywords: [],
+    discoveredByEngines: [],
+    thumbnailUrl: null,
+    retrievedAt: new Date().toISOString(),
+    isNew: false,
+  } as ArticleDTO;
+}
+
 // ─── اجرای مانیتورهای سررسیدشده ─────────────────────────────
 
 async function runDueMonitors(): Promise<number> {
@@ -153,8 +284,8 @@ async function runDueMonitors(): Promise<number> {
   return runs;
 }
 
-/** اجرای یک پایش: جست‌وجو → Baseline/تشخیص جدید → ارسال گروهی به تلگرام */
-export async function runMonitor(monitorId: number): Promise<{ rawCount: number; newCount: number; sentCount: number; baseline: boolean }> {
+/** اجرای یک پایش: جست‌وجو → Baseline/تشخیص جدید → ارسال به تلگرام */
+export async function runMonitor(monitorId: number): Promise<{ rawCount: number; newCount: number; sentCount: number; baseline: boolean; jobStatus?: string; labelCount?: number }> {
   const m = await db.monitoredKeyword.findUnique({ where: { id: monitorId } });
   if (!m) throw new Error('پایش یافت نشد');
 
@@ -164,12 +295,16 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   const overlapMs = Math.max(0, m.overlapMin, ENGINE_LAG_COMPENSATION_MIN) * 60_000;
   const windowStart = m.lastRunAt ? new Date(m.lastRunAt.getTime() - overlapMs) : null;
 
+  // مترادف‌ها به‌صورت «عبارت کامل» — روی فاصله شکسته نمی‌شوند
+  const synonymPhrases = [...splitPhraseList(m.faSynonyms ?? ''), ...splitPhraseList(m.enSynonyms ?? '')];
+  const synonyms = joinPhraseList(synonymPhrases);
+
   let request: SearchRequest;
   if (windowStart) {
     request = {
       faKeyword: m.faKeyword ?? '',
       enKeyword: m.enKeyword ?? '',
-      synonyms: [...m.faSynonyms.split(/[\s،,;؛|]+/).filter(Boolean), ...m.enSynonyms.split(/[\s،,;؛|]+/).filter(Boolean)].join(', '),
+      synonyms,
       exclude: m.exclude ?? '',
       timeRange: 'custom',
       customStart: windowStart.toISOString(),
@@ -184,7 +319,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
     request = {
       faKeyword: m.faKeyword ?? '',
       enKeyword: m.enKeyword ?? '',
-      synonyms: [...m.faSynonyms.split(/[\s،,;؛|]+/).filter(Boolean), ...m.enSynonyms.split(/[\s،,;؛|]+/).filter(Boolean)].join(', '),
+      synonyms,
       exclude: m.exclude ?? '',
       timeRange: m.timeRange || 'h24',
       customStart: null,
@@ -202,9 +337,13 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
 
   const job = getJob(jobId);
   const results = job?.results ?? [];
+  const jobStatus = job?.status ?? 'missing';
+
+  // گیت پایش‌های Preset کالایی — برچسب محصول/گرید فقط با شاهد واقعی
+  const presetFamily = m.presetKey === COMMODITY_PRESET_KEY ? getCommodityFamily(m.familyKey) : null;
 
   // ثبت مقالات و تطبیق با کلمات پایش
-  const matched: { articleId: number; keywords: string[] }[] = [];
+  const matched: { articleId: number; keywords: string[]; evidence: ProductMatch[] }[] = [];
   for (const dto of results) {
     const row = await db.article.findUnique({ where: { fingerprint: dto.fingerprint } });
     if (!row) continue;
@@ -213,15 +352,43 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
       { faKeyword: m.faKeyword, enKeyword: m.enKeyword, faSynonyms: m.faSynonyms, enSynonyms: m.enSynonyms },
     );
     if (!ok) continue;
-    // ثبت کلمات مطابق‌شده در خود مقاله
-    try {
-      const existing = JSON.parse(row.matchedKeywords || '[]') as string[];
-      const kwLabel = m.name || m.faKeyword || m.enKeyword || `monitor-${m.id}`;
-      if (!existing.includes(kwLabel)) {
-        await db.article.update({ where: { id: row.id }, data: { matchedKeywords: JSON.stringify([...existing, kwLabel]) } });
+
+    let keywords: string[];
+    let evidenceRows: ProductMatch[] = [];
+
+    if (presetFamily) {
+      // برچسب‌گذاری واژه‌نامه‌ای — گیت نهایی برای پایش کالایی
+      const res = matchProductFamily({ title: row.titleOriginal, lead: row.description }, presetFamily);
+      if (res.matches.length === 0) {
+        // شفافیت: دلیل رد ثبت می‌شود
+        await db.rejectedResult
+          .create({
+            data: {
+              jobId,
+              url: row.url.slice(0, 500),
+              title: (row.titleOriginal || '').slice(0, 300) || null,
+              sourceId: row.sourceId,
+              reason: 'پایش کالایی: برچسب محصول تأیید نشد' + (res.rejected.length > 0 ? ` — ${res.rejected.slice(0, 2).join(' | ')}` : ''),
+            },
+          })
+          .catch(() => {});
+        continue;
       }
-    } catch { /* ignore */ }
-    matched.push({ articleId: row.id, keywords: [m.name || m.faKeyword || m.enKeyword || `monitor-${m.id}`] });
+      evidenceRows = res.matches;
+      keywords = [...new Set(res.matches.map((x) => x.label))].slice(0, 12);
+      await mergeLabelEvidence(row.id, evidenceRows, keywords);
+    } else {
+      keywords = [m.name || m.faKeyword || m.enKeyword || `monitor-${m.id}`];
+      // ثبت کلمات مطابق‌شده در خود مقاله
+      try {
+        const existing = JSON.parse(row.matchedKeywords || '[]') as string[];
+        const kwLabel = keywords[0];
+        if (!existing.includes(kwLabel)) {
+          await db.article.update({ where: { id: row.id }, data: { matchedKeywords: JSON.stringify([...existing, kwLabel]) } });
+        }
+      } catch { /* ignore */ }
+    }
+    matched.push({ articleId: row.id, keywords, evidence: evidenceRows });
   }
 
   const settings = await getTelegramSettings();
@@ -241,8 +408,11 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
         });
       }
     }
-    baseline = true;
-    await db.monitoredKeyword.update({ where: { id: m.id }, data: { baselineDone: true } });
+    // Baseline فقط پس از نخستین اجرای موفق تکمیل می‌شود — اجرای ناقص دوباره تلاش می‌کند
+    if (jobStatus === 'done') {
+      baseline = true;
+      await db.monitoredKeyword.update({ where: { id: m.id }, data: { baselineDone: true } });
+    }
   } else if (settings.autoSend && settings.botToken && settings.chatId) {
     sentCount = await deliverNewArticles(m, matched, settings);
   }
@@ -261,37 +431,96 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
         newCount,
         sentCount,
         baseline,
+        jobStatus, // done | stopped | error — نتیجه خالی موفق، خطا و اجرای ناقص جدا ثبت می‌شوند
+        sourcesWithIssues: job ? [...job.sourceStatuses.values()].filter((s) => s.status === 'error' || s.status === 'limited' || s.status === 'partial').length : null,
+        labelCount: presetFamily ? matched.reduce((s, it) => s + it.keywords.length, 0) : undefined,
       }),
     },
   });
 
-  return { rawCount: results.length, newCount: matched.length, sentCount, baseline };
+  return { rawCount: results.length, newCount: matched.length, sentCount, baseline, jobStatus, labelCount: matched.reduce((s, it) => s + it.keywords.length, 0) };
+}
+
+/** ادغام شواهد برچسب‌گذاری در مقاله — برچسب‌های همه خانواده‌ها جمع می‌شوند */
+async function mergeLabelEvidence(articleId: number, matches: ProductMatch[], labels: string[]): Promise<void> {
+  try {
+    const row = await db.article.findUnique({ where: { id: articleId }, select: { labelEvidence: true, matchedKeywords: true } });
+    const existing = safeParse<ProductMatch[]>(row?.labelEvidence || '[]', []);
+    const sig = (e: ProductMatch) => `${e.subjectKey}|${e.lang}|${e.field}|${e.phrase}`;
+    const seen = new Set(existing.map(sig));
+    const merged = [...existing];
+    for (const mm of matches) {
+      if (!seen.has(sig(mm))) {
+        merged.push(mm);
+        seen.add(sig(mm));
+      }
+    }
+    const kw = safeParse<string[]>(row?.matchedKeywords || '[]', []);
+    const kwSet = new Set(kw);
+    for (const l of labels) kwSet.add(l);
+    await db.article.update({
+      where: { id: articleId },
+      data: {
+        labelEvidence: JSON.stringify(merged.slice(0, 80)),
+        matchedKeywords: JSON.stringify([...kwSet].slice(0, 40)),
+      },
+    });
+  } catch { /* ignore */ }
 }
 
 /** ارسال اخبار جدید به همه چت‌های مقصد — یک خبر با چند کلمه فقط یک‌بار با همه کلمات
- *  اگر تعداد خبرهای تیک از آستانه بگذرد، پیام‌ها گروهی ارسال می‌شوند:
- *  هر پیام ۲ یا ۳ خبر دارد و هر خبر دکمه تأیید/رد مستقل خودش را دارد. */
+ *  حالت digest: اگر تعداد خبرهای تیک از آستانه بگذرد، پیام‌ها گروهی ارسال می‌شوند.
+ *  حالت single: خبرها در صف قرار می‌گیرند و با فاصله ۵ ثانیه تکی تکی ارسال می‌شوند. */
 async function deliverNewArticles(
-  m: { id: number },
-  matched: { articleId: number; keywords: string[] }[],
+  m: { id: number; sendMode: string },
+  matched: { articleId: number; keywords: string[]; evidence: ProductMatch[] }[],
   settings: { chatId: string; chatIds: string[]; threadId: number | null; botToken: string },
 ): Promise<number> {
   // تجمیع کلمات: یک مقاله ممکن است در چند پایش هم‌زمان مطابق باشد
-  const byArticle = new Map<number, Set<string>>();
+  const byArticle = new Map<number, { keywords: Set<string>; evidence: ProductMatch[] }>();
   for (const it of matched) {
-    const set = byArticle.get(it.articleId) ?? new Set<string>();
-    for (const k of it.keywords) set.add(k);
-    byArticle.set(it.articleId, set);
+    const entry = byArticle.get(it.articleId) ?? { keywords: new Set<string>(), evidence: [] };
+    for (const k of it.keywords) entry.keywords.add(k);
+    if (entry.evidence.length === 0 && it.evidence.length > 0) entry.evidence = it.evidence;
+    byArticle.set(it.articleId, entry);
   }
 
   const chats = getConfiguredChats(settings);
+
+  // ── حالت ارسال تکی: فقط صف‌گذاری؛ ارسال با فاصله ۵ ثانیه در drainQueuedTelegram ──
+  if (m.sendMode === 'single') {
+    let queued = 0;
+    for (const chat of chats) {
+      for (const [articleId, entry] of byArticle) {
+        if (queued >= MAX_SINGLE_QUEUE_PER_RUN) break;
+        const existing = await db.telegramDelivery.findUnique({
+          where: { articleId_chatId: { articleId, chatId: chat } },
+        });
+        if (existing && existing.state !== 'FAILED') continue; // قبلاً رفته یا رد شده — یک ارسال برای هر مقصد
+        if (existing && existing.state === 'FAILED') {
+          // تلاش مجدد: ردیف ناموفق به صف برمی‌گردد
+          await db.telegramDelivery.update({ where: { id: existing.id }, data: { state: 'QUEUED_FOR_TELEGRAM', statusNote: 'تلاش مجدد ارسال' } }).catch(() => {});
+          queued++;
+          continue;
+        }
+        await db.telegramDelivery.create({
+          data: { articleId, monitorId: m.id, chatId: chat, threadId: settings.threadId, keywords: JSON.stringify([...entry.keywords]), state: 'QUEUED_FOR_TELEGRAM' },
+        });
+        queued++;
+      }
+    }
+    if (queued > 0) void drainQueuedTelegram().catch(() => {});
+    return queued;
+  }
+
+  // ── حالت گروهی (رفتار قبلی) ──
   const deliveredIds = new Set<number>(); // مقاله‌هایی که این تیک برای حداقل یک چت رفتند
   let totalSent = 0;
 
   for (const chat of chats) {
     // لیست خبرهای در انتظار این چت (بدون تکرار ارسال قبلی)
     const pending: PreparedArticle[] = [];
-    for (const [articleId, kwSet] of byArticle) {
+    for (const [articleId, entry] of byArticle) {
       if (pending.length + deliveredIds.size >= MAX_TELEGRAM_SENDS_PER_TICK) break;
       const article = await db.article.findUnique({ where: { id: articleId } });
       if (!article) continue;
@@ -299,21 +528,8 @@ async function deliverNewArticles(
         where: { articleId_chatId: { articleId, chatId: chat } },
       });
       if (existing && existing.state !== 'FAILED') continue; // قبلاً رفته یا رد شده
-      const dto = {
-        fingerprint: article.fingerprint,
-        sourceId: article.sourceId,
-        sourceName: sourceNameFa(article.sourceId),
-        sourceNameEn: article.sourceId,
-        sourceDomain: article.sourceDomain,
-        titleOriginal: article.titleOriginal,
-        titlePersian: article.titlePersian,
-        description: article.description,
-        url: article.url,
-        canonicalUrl: article.canonicalUrl,
-        language: article.language,
-        publishedAtUtc: article.publishedAtUtc?.toISOString() ?? null,
-      } as unknown as ArticleDTO;
-      pending.push({ articleId, keywords: [...kwSet], article, existing, dto });
+      const dto = articleRowToDto(article);
+      pending.push({ articleId, keywords: [...entry.keywords], evidence: entry.evidence, article, existing, dto });
     }
     if (pending.length === 0) continue;
 
@@ -346,6 +562,7 @@ async function deliverNewArticles(
 interface PreparedArticle {
   articleId: number;
   keywords: string[];
+  evidence: ProductMatch[];
   article: { id: number };
   existing: { id: number; state: string } | null;
   dto: ArticleDTO;
@@ -362,7 +579,7 @@ async function sendSingleArticle(chat: string, p: PreparedArticle, monitorId: nu
     }
     const msg = await sendMessage(
       chat,
-      buildArticleMessage(p.dto, p.keywords),
+      buildArticleMessage(p.dto, p.keywords, p.evidence),
       { replyMarkup: approveKeyboard(deliveryRow.id), threadId: settings.threadId, replyTo: null },
     );
     await db.telegramDelivery.update({
@@ -398,7 +615,7 @@ async function sendDigestBatch(
       });
     }
     rows.push({ id: row.id });
-    entries.push({ deliveryId: row.id, article: p.dto, keywords: p.keywords });
+    entries.push({ deliveryId: row.id, article: p.dto, keywords: p.keywords, evidence: p.evidence });
   }
   try {
     const { text, keyboard } = buildDigestMessage(entries);
@@ -419,10 +636,6 @@ async function sendDigestBatch(
   }
 }
 
-function sourceNameFa(id: string): string {
-  return SOURCE_BY_ID.get(id)?.nameFa ?? id;
-}
-
 function safeParse<T>(json: string, fallback: T): T {
   try {
     return JSON.parse(json) as T;
@@ -439,4 +652,3 @@ async function waitForJob(jobId: string, timeoutMs: number): Promise<void> {
     await new Promise((r) => setTimeout(r, 1200));
   }
 }
-

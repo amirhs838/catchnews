@@ -26,10 +26,13 @@ import {
   Activity,
   ShieldAlert,
   X,
+  PackageSearch,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { faNum, formatDuration } from '@/lib/news/format-client';
 import { TIME_RANGES } from '@/lib/news/timefilter';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ArticleDTO } from '@/lib/news/types';
 
 // ─────────────────────────────────────────────
@@ -620,6 +623,164 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </p>
           </div>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// پوشش محصولات کالایی — دید تحریریه
+// برای هر محصول/گرید: اخبار فارسی و انگلیسی + دلیل انتخاب (شاهد واقعی)
+// ─────────────────────────────────────────────────────────────
+
+interface CoverageEvidence {
+  phrase: string;
+  field: string;
+  lang: string;
+  weak: boolean;
+  label: string;
+  kind: string;
+}
+
+interface CoverageArticle {
+  id: number;
+  titleOriginal: string;
+  sourceId: string;
+  sourceDomain: string;
+  language: string;
+  url: string;
+  publishedAtUtc: string | null;
+  evidence: CoverageEvidence[];
+}
+
+interface CoverageItem {
+  key: string;
+  label: string;
+  kind: string;
+  familyKey: string;
+  familyTitle: string;
+  counts: { fa: number; en: number; total: number };
+  lastAt: string | null;
+  articles: CoverageArticle[];
+}
+
+export function CommodityCoverageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [items, setItems] = useState<CoverageItem[]>([]);
+  const [days, setDays] = useState(7);
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!open) return;
+    fetch(`/api/monitor/products?days=${days}`)
+      .then((r) => r.json())
+      .then((d) => setItems(d.items ?? []))
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  }, [open, days]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const withNews = items.filter((i) => i.counts.total > 0);
+  const totalArticles = items.reduce((s, i) => s + i.counts.total, 0);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl" dir="rtl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[15px]">
+            <PackageSearch className="h-4 w-4" /> پوشش محصولات کالایی
+          </DialogTitle>
+          <DialogDescription className="text-[12px]">
+            برای هر محصول و گرید: خبرهای منتشرشده در رسانه‌های فارسی و انگلیسی، دلیل انتخاب (عبارت تطبیق‌خورده از تیتر/لید) و گرید مشخص
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center justify-between gap-2">
+          <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+            <SelectTrigger className="h-8 w-[170px] bg-background text-[12px]" aria-label="بازه زمانی پوشش">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent dir="rtl">
+              <SelectItem value="1">۲۴ ساعت گذشته</SelectItem>
+              <SelectItem value="7">۷ روز گذشته</SelectItem>
+              <SelectItem value="30">۳۰ روز گذشته</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <Badge variant="secondary" className="font-semibold">{faNum(withNews.length)} موضوع دارای خبر</Badge>
+            <Badge variant="outline" className="font-semibold">{faNum(totalArticles)} نشانه برچسب</Badge>
+          </div>
+        </div>
+
+        <ScrollArea className="max-h-96 overflow-y-auto rounded-lg border">
+          {loading ? (
+            <div className="flex items-center justify-center py-10 text-[12px] text-muted-foreground">
+              <Loader2 className="ml-2 h-4 w-4 animate-spin" /> در حال بارگذاری…
+            </div>
+          ) : withNews.length === 0 ? (
+            <div className="py-10 text-center text-[12px] text-muted-foreground">
+              هنوز خبری با برچسب کالایی ثبت نشده است — پس از اولین اجرای موفق پایش‌های کالاداده اینجا پر می‌شود
+            </div>
+          ) : (
+            <div className="divide-y">
+              {withNews.map((item) => (
+                <div key={item.key}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-right hover:bg-muted/50"
+                    onClick={() => setExpanded(expanded === item.key ? null : item.key)}
+                    aria-expanded={expanded === item.key}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Badge variant={item.kind === 'grade' ? 'outline' : 'secondary'} className="text-[10px]">
+                        {item.kind === 'grade' ? 'گرید' : 'محصول'}
+                      </Badge>
+                      <span className="text-[13px] font-medium">{item.label}</span>
+                      <span className="text-[10px] text-muted-foreground">{item.familyTitle}</span>
+                    </span>
+                    <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                      <span>فارسی {faNum(item.counts.fa)}</span>
+                      <span>انگلیسی {faNum(item.counts.en)}</span>
+                    </span>
+                  </button>
+                  {expanded === item.key && (
+                    <div className="space-y-2 bg-muted/20 px-3 py-2">
+                      {item.articles.map((a) => (
+                        <div key={a.id} className="rounded-md border bg-background p-2">
+                          <a
+                            href={a.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block text-[12px] font-medium leading-5 hover:text-primary"
+                            dir="auto"
+                          >
+                            {a.titleOriginal}
+                          </a>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                            <span>{a.sourceId}</span>
+                            <span>{a.language === 'fa' ? 'فارسی' : 'انگلیسی'}</span>
+                            {a.publishedAtUtc && <span>{new Date(a.publishedAtUtc).toLocaleDateString('fa-IR')}</span>}
+                          </div>
+                          <div className="mt-1.5 space-y-1">
+                            {a.evidence.map((e, i) => (
+                              <p key={i} className="text-[11px] leading-5 text-muted-foreground" dir="auto">
+                                شاهد {e.field === 'title' ? 'تیتر' : 'لید'} ({e.lang === 'fa' ? 'فارسی' : 'انگلیسی'}): «{e.phrase}»
+                                {e.weak && <span className="text-amber-600"> — نیازمند بررسی موضوع</span>}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
       </DialogContent>
     </Dialog>
   );

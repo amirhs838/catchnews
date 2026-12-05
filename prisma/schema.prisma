@@ -47,6 +47,7 @@ model Article {
   publicAccessStatus  String   @default("public_verified") // public_verified | unknown | not_public
   relevanceScore      Float    @default(0)
   matchedKeywords     String   @default("[]") // JSON array
+  labelEvidence       String? // JSON: شواهد تطبیق برچسب محصول/گرید (ProductMatch[]) — عبارت واقعی تطبیق‌خورده از تیتر/لید
   discoveredByEngines String   @default("[]") // JSON array
   thumbnailUrl        String?
   firstSeenAt         DateTime @default(now())
@@ -134,6 +135,9 @@ model MonitoredKeyword {
   threadId      Int?      // Telegram Message Thread ID در صورت استفاده از Topics
   baselineDone  Boolean   @default(false) // بار اول فقط Baseline ثبت می‌شود
   overlapMin    Int       @default(30) // پنجره هم‌پوشان برای جبران تأخیر ایندکس
+  presetKey     String? // شناسه پایدار Preset قابل تکرار (مثلاً commodity-spot-v1) — اجرای مجدد رکوردهای همین preset را شناسایی می‌کند
+  familyKey     String? // کلید خانواده کالا داخل Preset (مثلاً "02-urea-ammonia")
+  sendMode      String    @default("digest") // digest (گروهی) | single (تکی با فاصله زمانی) — نحوه ارسال تلگرام
   active        Boolean   @default(true)
   lastRunAt     DateTime?
   lastResult    String?   // JSON summary of last run

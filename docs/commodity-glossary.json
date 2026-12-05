@@ -1,0 +1,5186 @@
+[
+  {
+    "familyKey": "01-methanol",
+    "no": 1,
+    "title": "۰۱ ـ متانول",
+    "shortLabel": "متانول",
+    "group": 1,
+    "intervalMin": 60,
+    "notes": [],
+    "detectPhrases": {
+      "fa": [
+        "متانول"
+      ],
+      "en": [
+        "methanol"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "methanol",
+        "fa": "متانول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "متانول",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "methanol",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "02-urea-ammonia",
+    "no": 2,
+    "title": "۰۲ ـ کود و آمونیاک",
+    "shortLabel": "کود و آمونیاک",
+    "group": 1,
+    "intervalMin": 60,
+    "notes": [
+      "اوره و آمونیاک در یک نوبت جست‌وجو می‌شوند اما برچسب‌های جدا دارند؛ خبر «توقف صادرات آمونیاک» فقط آمونیاک است."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "اوره",
+        "اوره گرانوله",
+        "آمونیاک",
+        "دی آمونیوم فسفات",
+        "کود DAP"
+      ],
+      "en": [
+        "urea",
+        "granular urea",
+        "ammonia",
+        "diammonium phosphate",
+        "DAP fertilizer",
+        "DAP"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "urea",
+        "fa": "اوره",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اوره",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کود اوره",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "urea",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "urea fertilizer",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "urea fertiliser",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "urea-prilled",
+        "fa": "اوره پریل",
+        "kind": "grade",
+        "parent": "urea",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اوره پریل",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "اوره پریلد",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "prilled urea",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "urea prills",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "urea-granular",
+        "fa": "اوره گرانوله",
+        "kind": "grade",
+        "parent": "urea",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اوره گرانوله",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "اوره گرانول",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "granular urea",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "granulated urea",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "urea-granular-basket",
+        "fa": "سبد اوره گرانوله",
+        "kind": "grade",
+        "parent": "urea-granular",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سبد اوره گرانوله",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "granular urea basket",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "ammonia",
+        "fa": "آمونیاک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "آمونیاک",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ammonia",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "dap",
+        "fa": "دی‌آمونیوم فسفات",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "دی آمونیوم فسفات",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "دی‌آمونیوم فسفات",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "کود DAP",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "diammonium phosphate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "diammonium phosphate fertilizer",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "DAP fertilizer",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "DAP fertiliser",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "DAP",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "03-lpg-condensate",
+    "no": 3,
+    "title": "۰۳ ـ گاز مایع و میعانات",
+    "shortLabel": "گاز مایع و میعانات",
+    "group": 1,
+    "intervalMin": 60,
+    "notes": [
+      "«گاز طبیعی مایع» و LNG با LPG یکی گرفته نمی‌شوند — هیچ فرم LNG در این خانواده نیست."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "گاز مایع نفتی",
+        "گاز مایع",
+        "پروپان",
+        "بوتان",
+        "میعانات گازی"
+      ],
+      "en": [
+        "liquefied petroleum gas",
+        "LPG",
+        "propane",
+        "butane",
+        "gas condensate"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "lpg",
+        "fa": "گاز مایع نفتی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "گاز مایع نفتی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "گاز مایع",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ال‌پی‌جی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "ال پی جی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "liquefied petroleum gas",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "liquefied petroleum gases",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "LPG",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "lpg-cold",
+        "fa": "گاز مایع سرد",
+        "kind": "grade",
+        "parent": "lpg",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "گاز مایع سرد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "ال‌پی‌جی سرد",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "refrigerated LPG",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "refrigerated liquefied petroleum gas",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "lpg-warm",
+        "fa": "گاز مایع گرم",
+        "kind": "grade",
+        "parent": "lpg",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "گاز مایع گرم",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "ال‌پی‌جی تحت فشار",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "pressurized LPG",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "pressurised LPG",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "propane",
+        "fa": "پروپان",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پروپان",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "propane",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "butane",
+        "fa": "بوتان",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بوتان",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "butane",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "condensate",
+        "fa": "میعانات گازی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "میعانات گازی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کاندنسیت گازی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "gas condensate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "natural gas condensate",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "South Pars condensate",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "Qatar condensate",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "04-naphtha-olefins",
+    "no": 4,
+    "title": "۰۴ ـ نفتا و الفین‌ها",
+    "shortLabel": "نفتا و الفین‌ها",
+    "group": 1,
+    "intervalMin": 60,
+    "notes": [
+      "LR2 مشخصه حمل محموله است؛ برچسب «نفتا LR2» فقط با شاهد نفتکش/محموله/حمل ثبت می‌شود.",
+      "کامای داخل 1,3-butadiene جزء نام ماده است و در نرمال‌سازی حفظ می‌شود."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "نفتا",
+        "نفتا LR2",
+        "اتیلن",
+        "پروپیلن",
+        "بوتادین",
+        "۱،۳-بوتادین"
+      ],
+      "en": [
+        "naphtha",
+        "LR2 naphtha",
+        "ethylene",
+        "propylene",
+        "butadiene",
+        "1,3-butadiene"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "naphtha",
+        "fa": "نفتا",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفتا",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "نفتای سبک",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "نفتای سنگین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "naphtha",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "light naphtha",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "heavy naphtha",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "naphtha-lr2",
+        "fa": "نفتا LR2",
+        "kind": "grade",
+        "parent": "naphtha",
+        "familyGeneric": false,
+        "contextTerms": [
+          "نفتکش",
+          "محموله",
+          "صادرات",
+          "بارگیری",
+          "حمل",
+          "tanker",
+          "cargo",
+          "shipment",
+          "vessel",
+          "freight",
+          "export",
+          "charter",
+          "loading"
+        ],
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفتا LR2",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "محموله نفتا با نفتکش LR2",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "LR2 naphtha",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "naphtha LR2",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "ethylene",
+        "fa": "اتیلن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اتیلن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ethylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ethene",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "propylene",
+        "fa": "پروپیلن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پروپیلن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "propylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "propene",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "butadiene",
+        "fa": "بوتادین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بوتادین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "بوتادی‌ان",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "۱،۳-بوتادین",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "butadiene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "1,3-butadiene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "05-polyethylene",
+    "no": 5,
+    "title": "۰۵ ـ پلی‌اتیلن",
+    "shortLabel": "پلی‌اتیلن",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [
+      "HDPE/LDPE/LLDPE برای کشف طیف گریدها کافی است؛ برای هر گرید اجرای مستقل ساخته نمی‌شود.",
+      "«پلی‌اتیلن» اصطلاح چتر است — داخل تطبیق یک گرید مشخص، برچسب جدا نمی‌گیرد."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "پلی اتیلن",
+        "پلی اتیلن سبک",
+        "پلی اتیلن سبک خطی",
+        "پلی اتیلن سنگین"
+      ],
+      "en": [
+        "polyethylene",
+        "low density polyethylene",
+        "LDPE",
+        "linear low density polyethylene",
+        "LLDPE",
+        "high density polyethylene",
+        "HDPE",
+        "rotomoulding HDPE",
+        "rotomolding HDPE",
+        "rotational moulding HDPE"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "pe",
+        "fa": "پلی‌اتیلن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polyethylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "polyethylene resin",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-ldpe",
+        "fa": "پلی‌اتیلن سبک",
+        "kind": "product",
+        "parent": "pe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سبک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن کم‌چگال",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "low density polyethylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "LDPE",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pe-lldpe",
+        "fa": "پلی‌اتیلن سبک خطی",
+        "kind": "product",
+        "parent": "pe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سبک خطی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن خطی کم‌چگال",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "linear low density polyethylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "LLDPE",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe",
+        "fa": "پلی‌اتیلن سنگین",
+        "kind": "product",
+        "parent": "pe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن پرچگال",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "high density polyethylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "HDPE",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pe-ldpe-film",
+        "fa": "سبک فیلم",
+        "kind": "grade",
+        "parent": "pe-ldpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سبک فیلم",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن سبک گرید فیلم",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "LDPE film",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "film grade LDPE",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-ldpe-injection",
+        "fa": "سبک تزریقی",
+        "kind": "grade",
+        "parent": "pe-ldpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سبک تزریقی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "injection grade LDPE",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "LDPE injection",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-ldpe-extrusion",
+        "fa": "سبک اکستروژن",
+        "kind": "grade",
+        "parent": "pe-ldpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سبک اکستروژن",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "extrusion grade LDPE",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "LDPE extrusion",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe-film",
+        "fa": "سنگین فیلم",
+        "kind": "grade",
+        "parent": "pe-hdpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین فیلم",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "HDPE film",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "film grade HDPE",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe-blow",
+        "fa": "سنگین بادی",
+        "kind": "grade",
+        "parent": "pe-hdpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین بادی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن بادی گرید سنگین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "HDPE blow moulding",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "HDPE blow molding",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "blow moulding HDPE",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "blow molding HDPE",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe-injection",
+        "fa": "سنگین تزریقی",
+        "kind": "grade",
+        "parent": "pe-hdpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین تزریقی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "injection grade HDPE",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "HDPE injection",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe-extrusion",
+        "fa": "سنگین اکستروژن",
+        "kind": "grade",
+        "parent": "pe-hdpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین اکستروژن",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "extrusion grade HDPE",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "HDPE extrusion",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pe-hdpe-rotomoulding",
+        "fa": "سنگین دورانی",
+        "kind": "grade",
+        "parent": "pe-hdpe",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن سنگین دورانی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن سنگین قالب‌گیری دورانی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "rotomoulding HDPE",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "rotomolding HDPE",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "rotational moulding HDPE",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "06-pp-pet-pc",
+    "no": 6,
+    "title": "۰۶ ـ پلی‌پروپیلن، PET و پلی‌کربنات",
+    "shortLabel": "پلی‌پروپیلن و PET",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [
+      "«PET bottle recycling» ممکن است خبر زنجیره PET باشد؛ برای گرید رزین بطری شاهد خودِ رزین لازم است (فرم «PET bottle» تنها عمداً ثبت نشده).",
+      "«پلی‌پروپیلن شیمیایی» به همه کوپلیمرها تعمیم نمی‌شود؛ فقط با کد گرید تجاری تأییدشده."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "پلی پروپیلن",
+        "پلی پروپیلن نساجی",
+        "پلی اتیلن ترفتالات",
+        "رزین پت",
+        "پلی کربنات"
+      ],
+      "en": [
+        "polypropylene",
+        "PP",
+        "PP raffia",
+        "polyethylene terephthalate",
+        "PET resin",
+        "PET",
+        "polycarbonate"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "pp",
+        "fa": "پلی‌پروپیلن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی پروپیلن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polypropylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "polypropylene resin",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PP resin",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PP",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pp-medical",
+        "fa": "پلی‌پروپیلن پزشکی",
+        "kind": "grade",
+        "parent": "pp",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی پروپیلن پزشکی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی پروپیلن گرید پزشکی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "medical grade polypropylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "medical grade PP",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pp-injection",
+        "fa": "پلی‌پروپیلن تزریقی",
+        "kind": "grade",
+        "parent": "pp",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی پروپیلن تزریقی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "injection grade polypropylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PP injection",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pp-film",
+        "fa": "پلی‌پروپیلن فیلم",
+        "kind": "grade",
+        "parent": "pp",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی پروپیلن فیلم",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی پروپیلن گرید فیلم",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "film grade polypropylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PP film grade",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pp-textile",
+        "fa": "پلی‌پروپیلن نساجی",
+        "kind": "grade",
+        "parent": "pp",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی پروپیلن نساجی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی پروپیلن الیاف",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی پروپیلن رافیا",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "fibre grade polypropylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "fiber grade polypropylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PP raffia",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pp-chemical",
+        "fa": "پلی‌پروپیلن شیمیایی (کد گرید)",
+        "kind": "grade",
+        "parent": "pp",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": [
+          {
+            "re": "\\b(?:PP|polypropylene)[\\s\\-:]{0,3}(?:grade[\\s]{0,2})?[A-Z]{1,4}\\d{2,4}[A-Z]{0,4}\\b",
+            "langs": [
+              "en"
+            ],
+            "note": "کد گرید تجاری تأییدشده همراه با polypropylene یا PP (مثل PP Z30S، HP550J)"
+          },
+          {
+            "re": "پلی ?پروپیلن[^.،؛\\n]{0,30}(?:کد|گرید)[\\s\\-]{0,3}[A-Z]{1,4}\\d{2,4}[A-Z]{0,4}",
+            "langs": [
+              "fa"
+            ],
+            "note": "پلی‌پروپیلن همراه با کد گرید لاتین"
+          }
+        ],
+        "faForms": [
+          {
+            "p": "پلی پروپیلن شیمیایی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": []
+      },
+      {
+        "key": "pet-polymer",
+        "fa": "پلی‌اتیلن ترفتالات",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی اتیلن ترفتالات",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "رزین پت",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polyethylene terephthalate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "PET resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "PET",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pet-bottle",
+        "fa": "پت بطری",
+        "kind": "grade",
+        "parent": "pet-polymer",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پت بطری",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن ترفتالات بطری",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پت گرید بطری",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "bottle grade PET",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "PET bottle resin",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pet-textile",
+        "fa": "پت نساجی",
+        "kind": "grade",
+        "parent": "pet-polymer",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پت نساجی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پلی اتیلن ترفتالات نساجی",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پت گرید الیاف",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "textile grade PET",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "fibre grade PET",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "fiber grade PET",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "polycarbonate",
+        "fa": "پلی‌کربنات",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی کربنات",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polycarbonate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "polycarbonate resin",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "07-aromatics-styrene",
+    "no": 7,
+    "title": "۰۷ ـ آروماتیک‌ها و استایرن",
+    "shortLabel": "آروماتیک‌ها",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [],
+    "detectPhrases": {
+      "fa": [
+        "بنزن",
+        "اتیل بنزن",
+        "تولوئن",
+        "زایلین مخلوط",
+        "پارازایلین",
+        "ارتوزایلین",
+        "آروماتیک سنگین",
+        "استایرن مونومر"
+      ],
+      "en": [
+        "benzene",
+        "ethylbenzene",
+        "ethyl benzene",
+        "toluene",
+        "mixed xylenes",
+        "paraxylene",
+        "p-xylene",
+        "orthoxylene",
+        "o-xylene",
+        "heavy aromatics",
+        "styrene monomer"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "benzene",
+        "fa": "بنزن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "benzene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "ethylbenzene",
+        "fa": "اتیل‌بنزن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اتیل بنزن",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ethylbenzene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ethyl benzene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "toluene",
+        "fa": "تولوئن",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "تولوئن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "toluene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "mixed-xylenes",
+        "fa": "زایلین مخلوط",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "زایلین مخلوط",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "زایلن مخلوط",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "مخلوط زایلن‌ها",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "mixed xylenes",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "mixed xylene",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "paraxylene",
+        "fa": "پارازایلین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پارازایلین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پارازایلن",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پارا زایلن",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "paraxylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "para-xylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "p-xylene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "orthoxylene",
+        "fa": "ارتوزایلین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "ارتوزایلین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ارتوزایلن",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "اورتوزایلن",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "orthoxylene",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ortho-xylene",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "o-xylene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "heavy-aromatics",
+        "fa": "آروماتیک سنگین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "آروماتیک سنگین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "آروماتیک‌های سنگین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "heavy aromatics",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "heavy aromatic hydrocarbons",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "styrene-monomer",
+        "fa": "استایرن مونومر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "استایرن مونومر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مونومر استایرن",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "استایرن منومر",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "styrene monomer",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "08-gasoline-blending",
+    "no": 8,
+    "title": "۰۸ ـ بنزین و اجزای اختلاط",
+    "shortLabel": "بنزین",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [],
+    "detectPhrases": {
+      "fa": [
+        "بنزین",
+        "بنزین پیرولیز",
+        "ریفورمیت",
+        "رفرمیت",
+        "رافینیت",
+        "رافینات",
+        "متیل ترت بوتیل اتر",
+        "ام تی بی ای"
+      ],
+      "en": [
+        "gasoline",
+        "petrol",
+        "pyrolysis gasoline",
+        "pygas",
+        "reformate",
+        "raffinate",
+        "methyl tert-butyl ether",
+        "MTBE"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "gasoline",
+        "fa": "بنزین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "gasoline",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "petrol",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "motor gasoline",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoline-ron91",
+        "fa": "بنزین اکتان ۹۱",
+        "kind": "grade",
+        "parent": "gasoline",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین اکتان ۹۱",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "بنزین با عدد اکتان ۹۱",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "91 RON gasoline",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "RON 91 gasoline",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoline-ron92",
+        "fa": "بنزین اکتان ۹۲",
+        "kind": "grade",
+        "parent": "gasoline",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین اکتان ۹۲",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "بنزین با عدد اکتان ۹۲",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "92 RON gasoline",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "RON 92 gasoline",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoline-ron95",
+        "fa": "بنزین اکتان ۹۵",
+        "kind": "grade",
+        "parent": "gasoline",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین اکتان ۹۵",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "بنزین با عدد اکتان ۹۵",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "95 RON gasoline",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "RON 95 gasoline",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoline-ron97",
+        "fa": "بنزین اکتان ۹۷",
+        "kind": "grade",
+        "parent": "gasoline",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین اکتان ۹۷",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "بنزین با عدد اکتان ۹۷",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "97 RON gasoline",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "RON 97 gasoline",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pygas",
+        "fa": "بنزین پیرولیز",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بنزین پیرولیز",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "بنزین پیرولیزی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "pyrolysis gasoline",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "pygas",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "reformate",
+        "fa": "ریفورمیت",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "ریفورمیت",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "رفرمیت",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "reformate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "gasoline reformate",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "raffinate",
+        "fa": "رافینیت",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "رافینیت",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "رافینات",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "raffinate",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "mtbe",
+        "fa": "ام‌تی‌بی‌ای",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "متیل ترت بوتیل اتر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ام تی بی ای",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "methyl tert-butyl ether",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "methyl tertiary butyl ether",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "MTBE",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "09-gasoil-jet-fueloil",
+    "no": 9,
+    "title": "۰۹ ـ گازوئیل، نفت سفید، سوخت جت و نفت کوره",
+    "shortLabel": "گازوئیل و نفت کوره",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [
+      "«فروش خودروهای دیزل» لزوماً خبر بازار گازوئیل نیست — «diesel» تنها با نگهبان موضوع خودرو بررسی می‌شود.",
+      "«Fuel oil exports» نفت کوره است؛ «Crude oil exports» صرفاً به دلیل حضور oil پذیرفته نمی‌شود.",
+      "ppm ها جدا از هم تطبیق می‌شوند: «50 ppm» هرگز «0.05%» (۵۰۰ ppm) را فعال نمی‌کند."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "گازوئیل",
+        "گازوییل",
+        "نفت گاز",
+        "سوخت دیزل",
+        "گازوئیل ۵۰ پی‌پی‌ام",
+        "گازوئیل ۵۰۰ پی‌پی‌ام",
+        "گازوئیل ۲۵۰۰ پی‌پی‌ام",
+        "نفت سفید",
+        "سوخت جت",
+        "نفت کوره",
+        "مازوت"
+      ],
+      "en": [
+        "gasoil",
+        "gas oil",
+        "diesel fuel",
+        "diesel",
+        "0.005% sulphur gasoil",
+        "0.005% sulfur gasoil",
+        "50 ppm diesel",
+        "50 ppm gasoil",
+        "0.05% sulphur gasoil",
+        "0.05% sulfur gasoil",
+        "500 ppm diesel",
+        "500 ppm gasoil",
+        "0.25% sulphur gasoil",
+        "0.25% sulfur gasoil",
+        "2500 ppm gasoil",
+        "kerosene",
+        "jet fuel",
+        "aviation turbine fuel",
+        "fuel oil",
+        "mazut",
+        "fuel oil 180 cSt",
+        "IFO 180",
+        "fuel oil 380 cSt",
+        "IFO 380"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "gasoil",
+        "fa": "گازوئیل",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "گازوئیل",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "گازوییل",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "نفت گاز",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "نفت‌گاز",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "سوخت دیزل",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "gas oil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "diesel fuel",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "diesel",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "gasoil-10ppm",
+        "fa": "نفت‌گاز ۱۰ ppm",
+        "kind": "grade",
+        "parent": "gasoil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "گازوئیل ۱۰ پی‌پی‌ام",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "نفت گاز ۱۰ ppm",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "10 ppm gasoil",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "10ppm diesel",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "diesel 10 ppm",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoil-50ppm",
+        "fa": "نفت‌گاز ۰٫۰۰۵ درصد گوگرد",
+        "kind": "grade",
+        "parent": "gasoil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت گاز ۰٫۰۰۵ درصد گوگرد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "گازوئیل ۵۰ پی‌پی‌ام",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "0.005% sulphur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "0.005% sulfur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "50 ppm diesel",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "50 ppm gasoil",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoil-500ppm",
+        "fa": "نفت‌گاز ۰٫۰۵ درصد گوگرد",
+        "kind": "grade",
+        "parent": "gasoil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت گاز ۰٫۰۵ درصد گوگرد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "گازوئیل ۵۰۰ پی‌پی‌ام",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "0.05% sulphur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "0.05% sulfur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "500 ppm diesel",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "500 ppm gasoil",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "gasoil-2500ppm",
+        "fa": "نفت‌گاز ۰٫۲۵ درصد گوگرد",
+        "kind": "grade",
+        "parent": "gasoil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت گاز ۰٫۲۵ درصد گوگرد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "گازوئیل ۲۵۰۰ پی‌پی‌ام",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "0.25% sulphur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "0.25% sulfur gasoil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "2500 ppm gasoil",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "kerosene",
+        "fa": "نفت سفید",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت سفید",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "kerosene",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "jet-fuel",
+        "fa": "سوخت جت",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سوخت جت",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "سوخت هواپیمای جت",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "jet fuel",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "aviation turbine fuel",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "fuel-oil",
+        "fa": "نفت کوره",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت کوره",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مازوت",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "fuel oil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "residual fuel oil",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "mazut",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "fuel-oil-180",
+        "fa": "نفت کوره ۱۸۰",
+        "kind": "grade",
+        "parent": "fuel-oil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت کوره ۱۸۰",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "مازوت ۱۸۰",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "180 cSt fuel oil",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "fuel oil 180 cSt",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "IFO 180",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "fuel-oil-380",
+        "fa": "نفت کوره ۳۸۰",
+        "kind": "grade",
+        "parent": "fuel-oil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نفت کوره ۳۸۰",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "مازوت ۳۸۰",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "380 cSt fuel oil",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "fuel oil 380 cSt",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "IFO 380",
+            "role": "detect",
+            "flags": [
+              "fa-query"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "10-steel-mining",
+    "no": 10,
+    "title": "۱۰ ـ فولاد و مواد معدنی",
+    "shortLabel": "فولاد و مواد معدنی",
+    "group": 2,
+    "intervalMin": 120,
+    "notes": [
+      "«سنگ آهن» و iron ore برای کشف فعال‌اند؛ گرید ۶۲٪ فقط با ذکر عیار ثبت می‌شود.",
+      "نام «کک» عمومی است — نوع متالورژیکی/نفتی از متن مشخص می‌شود؛ تطبیق «کک» ضعیف است."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "سنگ آهن",
+        "زغال سنگ",
+        "کک متالورژی",
+        "کک متالورژیکی",
+        "کک فولادسازی",
+        "کک",
+        "اسلب فولادی",
+        "تختال فولادی",
+        "تختال",
+        "بلوم فولادی",
+        "شمشه فولادی",
+        "بیلت فولادی",
+        "شمش بیلت",
+        "قراضه فولادی",
+        "قراضه آهن",
+        "آهن قراضه",
+        "میلگرد",
+        "مفتول فولادی",
+        "وایر راد",
+        "ورق گرم",
+        "کلاف گرم",
+        "ورق سرد",
+        "کلاف سرد"
+      ],
+      "en": [
+        "iron ore",
+        "coal",
+        "metallurgical coke",
+        "met coke",
+        "metcoke",
+        "coke",
+        "steel slab",
+        "steel slabs",
+        "steel bloom",
+        "steel blooms",
+        "steel billet",
+        "steel billets",
+        "steel scrap",
+        "ferrous scrap",
+        "scrap steel",
+        "rebar",
+        "steel wire rod",
+        "wire rod",
+        "hot rolled coil",
+        "hot rolled steel coil",
+        "cold rolled coil",
+        "cold rolled steel coil"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "iron-ore",
+        "fa": "سنگ آهن (عیار نامشخص)",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سنگ آهن",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "iron ore",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "iron-ore-62",
+        "fa": "سنگ آهن ۶۲ درصد",
+        "kind": "grade",
+        "parent": "iron-ore",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سنگ آهن ۶۲ درصد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "سنگ آهن عیار ۶۲",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "62% Fe iron ore",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "iron ore fines 62% Fe",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "62 percent iron ore",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "coal",
+        "fa": "زغال‌سنگ",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "زغال سنگ",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "coal",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "coke-met",
+        "fa": "کک متالورژی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "کک متالورژی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کک متالورژیکی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کک فولادسازی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "metallurgical coke",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "met coke",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "metcoke",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "coke-generic",
+        "fa": "کک (نوع نامشخص)",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "کک",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "coke",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "steel-slab",
+        "fa": "اسلب فولادی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسلب فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "تختال فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "تختال",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "steel slab",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "steel slabs",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "steel-bloom",
+        "fa": "بلوم فولادی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بلوم فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "شمشه فولادی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "steel bloom",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "steel blooms",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "steel-billet",
+        "fa": "بیلت فولادی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "بیلت فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "شمش بیلت",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "steel billet",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "steel billets",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "steel-scrap",
+        "fa": "قراضه فولادی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "قراضه فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "قراضه آهن",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "آهن قراضه",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "steel scrap",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ferrous scrap",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "scrap steel",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "rebar",
+        "fa": "میلگرد",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "میلگرد",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "rebar",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "reinforcing bar",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "reinforcing steel bar",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "wire-rod",
+        "fa": "مفتول فولادی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "مفتول فولادی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "وایر راد",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "steel wire rod",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "wire rod",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "hrc",
+        "fa": "ورق گرم",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "ورق گرم",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ورق نورد گرم",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "کلاف گرم",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "hot rolled coil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "hot rolled steel coil",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "crc",
+        "fa": "ورق سرد",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "ورق سرد",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ورق نورد سرد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "کلاف سرد",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "cold rolled coil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "cold rolled steel coil",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "11-pvc-chlorine",
+    "no": 11,
+    "title": "۱۱ ـ PVC و زنجیره کلر",
+    "shortLabel": "PVC و زنجیره کلر",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [
+      "«سود» تنها هرگز سود کاستیک نیست — فقط «سود کاستیک»، «سود سوزآور»، «کاستیک سودا» و «هیدروکسید سدیم» برچسب می‌گیرند."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "پی وی سی",
+        "پلی وینیل کلراید",
+        "پی وی سی امولسیون",
+        "پی وی سی امولسیونی",
+        "وینیل کلراید مونومر",
+        "مونومر وینیل کلراید",
+        "اتیلن دی کلراید",
+        "دی کلرواتان ۱،۲",
+        "سود کاستیک",
+        "کاستیک سودا",
+        "سود سوزآور",
+        "هیدروکسید سدیم",
+        "اسید کلریدریک"
+      ],
+      "en": [
+        "polyvinyl chloride",
+        "PVC resin",
+        "PVC",
+        "emulsion PVC",
+        "E-PVC",
+        "suspension PVC",
+        "S-PVC",
+        "vinyl chloride monomer",
+        "VCM",
+        "ethylene dichloride",
+        "1,2-dichloroethane",
+        "EDC",
+        "caustic soda",
+        "sodium hydroxide",
+        "hydrochloric acid"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "pvc",
+        "fa": "پی‌وی‌سی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پی وی سی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی وینیل کلراید",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polyvinyl chloride",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "PVC resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "PVC",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pvc-emulsion",
+        "fa": "پی‌وی‌سی امولسیون",
+        "kind": "grade",
+        "parent": "pvc",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پی وی سی امولسیون",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پی وی سی امولسیونی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "emulsion PVC",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "E-PVC",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pvc-suspension",
+        "fa": "پی‌وی‌سی سوسپانسیون",
+        "kind": "grade",
+        "parent": "pvc",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پی وی سی سوسپانسیون",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "پی وی سی سوسپانسیونی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "suspension PVC",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "S-PVC",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "vcm",
+        "fa": "وینیل کلراید مونومر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "وینیل کلراید مونومر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مونومر وینیل کلراید",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "وینیل کلراید منومر",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "vinyl chloride monomer",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "VCM",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "edc",
+        "fa": "اتیلن دی‌کلراید",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اتیلن دی کلراید",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "دی کلرواتان ۱،۲",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ethylene dichloride",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "1,2-dichloroethane",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "EDC",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "caustic-soda",
+        "fa": "سود کاستیک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سود کاستیک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کاستیک سودا",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "سود سوزآور",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "هیدروکسید سدیم",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "caustic soda",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "sodium hydroxide",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "hydrochloric-acid",
+        "fa": "اسید کلریدریک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسید کلریدریک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "هیدروکلریک اسید",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "hydrochloric acid",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "12-ps-rubber-abs",
+    "no": 12,
+    "title": "۱۲ ـ پلی‌استایرن، لاستیک مصنوعی، ABS و دوده",
+    "shortLabel": "پلی‌استایرن (خانواده)",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [
+      "«پلی استایرن» و polystyrene برای کشف عمومی خانواده فعال‌اند.",
+      "در نام کامل محصولات مرکبی مثل ABS یا SBR، صرف حضور نام اجزای شیمیایی به مونومرها برچسب نمی‌زند."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "پلی استایرن معمولی",
+        "پلی استایرن عمومی",
+        "پلی استایرن مقاوم",
+        "پلی استایرن مقاوم به ضربه",
+        "پلی استایرن انبساطی",
+        "استایرن بوتادین رابر",
+        "لاستیک استایرن بوتادین",
+        "کائوچوی استایرن بوتادین",
+        "پلی بوتادین رابر",
+        "لاستیک پلی بوتادین",
+        "اکریلونیتریل",
+        "اکریلو نیتریل",
+        "آکریلونیتریل",
+        "رزین ای بی اس",
+        "رزین ABS",
+        "اکریلونیتریل بوتادین استایرن",
+        "دوده صنعتی",
+        "کربن بلک",
+        "پلی استایرن"
+      ],
+      "en": [
+        "general purpose polystyrene",
+        "GPPS",
+        "high impact polystyrene",
+        "HIPS resin",
+        "HIPS",
+        "expandable polystyrene",
+        "expandable PS",
+        "EPS resin",
+        "EPS",
+        "styrene-butadiene rubber",
+        "styrene butadiene rubber",
+        "SBR rubber",
+        "SBR",
+        "polybutadiene rubber",
+        "butadiene rubber",
+        "acrylonitrile",
+        "ACN",
+        "ABS resin",
+        "acrylonitrile butadiene styrene",
+        "ABS",
+        "carbon black",
+        "polystyrene"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "gpps",
+        "fa": "پلی‌استایرن معمولی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی استایرن معمولی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی استایرن عمومی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "general purpose polystyrene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "GPPS",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "hips",
+        "fa": "پلی‌استایرن مقاوم",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی استایرن مقاوم",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی استایرن مقاوم به ضربه",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "high impact polystyrene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "HIPS resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "HIPS",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "eps",
+        "fa": "پلی‌استایرن انبساطی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی استایرن انبساطی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پلی استایرن قابل انبساط",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "expandable polystyrene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "expandable PS",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "EPS resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "EPS",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "sbr",
+        "fa": "استایرن بوتادین رابر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "استایرن بوتادین رابر",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "لاستیک استایرن بوتادین",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "کائوچوی استایرن بوتادین",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "styrene-butadiene rubber",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "styrene butadiene rubber",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "SBR rubber",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "SBR",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "sbr-grade",
+        "fa": "استایرن بوتادین رابر تیره/روشن",
+        "kind": "grade",
+        "parent": "sbr",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": [
+          {
+            "re": "\\bSBR[\\s\\-]?(?:grade[\\s]{0,2})?\\d{3,4}[A-Z]{0,3}\\b",
+            "langs": [
+              "en"
+            ],
+            "note": "SBR با کد گرید صریح (مثل SBR 1500، SBR1712)"
+          },
+          {
+            "re": "استایرن بوتادین[^.،؛\\n]{0,50}(تیره|روشن)",
+            "langs": [
+              "fa"
+            ],
+            "note": "استایرن بوتادین رابر با صفت تیره یا روشن"
+          }
+        ],
+        "faForms": [],
+        "enForms": []
+      },
+      {
+        "key": "pbr",
+        "fa": "پلی‌بوتادین رابر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پلی بوتادین رابر",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "لاستیک پلی بوتادین",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "polybutadiene rubber",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "butadiene rubber",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "acrylonitrile",
+        "fa": "اکریلونیتریل",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اکریلونیتریل",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "اکریلو نیتریل",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "آکریلونیتریل",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "acrylonitrile",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ACN",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "abs",
+        "fa": "رزین ABS",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "رزین ای بی اس",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "رزین ABS",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "اکریلونیتریل بوتادین استایرن",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ABS resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "acrylonitrile butadiene styrene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "ABS",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "carbon-black",
+        "fa": "دوده صنعتی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "دوده صنعتی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "کربن بلک",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "carbon black",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "13-glycols-polyester",
+    "no": 13,
+    "title": "۱۳ ـ گلایکول‌ها، مواد اولیه پلی‌استر و استات‌ها",
+    "shortLabel": "گلایکول‌ها و پلی‌استر",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [],
+    "detectPhrases": {
+      "fa": [
+        "اسید ترفتالیک خالص",
+        "منو اتیلن گلایکول",
+        "منواتیلن گلایکول",
+        "مونو اتیلن گلیکول",
+        "دی اتیلن گلایکول",
+        "دی‌اتیلن گلیکول",
+        "تری اتیلن گلایکول",
+        "تری‌اتیلن گلیکول",
+        "اسید استیک",
+        "استیک اسید",
+        "وینیل استات مونومر",
+        "مونومر وینیل استات",
+        "انیدرید فتالیک"
+      ],
+      "en": [
+        "purified terephthalic acid",
+        "PTA",
+        "monoethylene glycol",
+        "mono ethylene glycol",
+        "MEG",
+        "diethylene glycol",
+        "DEG",
+        "triethylene glycol",
+        "TEG",
+        "acetic acid",
+        "vinyl acetate monomer",
+        "VAM",
+        "phthalic anhydride"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "pta",
+        "fa": "اسید ترفتالیک خالص",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسید ترفتالیک خالص",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "اسید ترفتالیک تصفیه‌شده",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "purified terephthalic acid",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "PTA",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "meg",
+        "fa": "مونو اتیلن گلایکول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "منو اتیلن گلایکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "منواتیلن گلایکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "مونو اتیلن گلیکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "monoethylene glycol",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "mono ethylene glycol",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "MEG",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "deg",
+        "fa": "دی اتیلن گلایکول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "دی اتیلن گلایکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "دی‌اتیلن گلیکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "diethylene glycol",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "DEG",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "teg",
+        "fa": "تری اتیلن گلایکول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "تری اتیلن گلایکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "تری‌اتیلن گلیکول",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "triethylene glycol",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "TEG",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "acetic-acid",
+        "fa": "اسید استیک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسید استیک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "استیک اسید",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "acetic acid",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "vam",
+        "fa": "وینیل استات مونومر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "وینیل استات مونومر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مونومر وینیل استات",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "vinyl acetate monomer",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "VAM",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "phthalic-anhydride",
+        "fa": "انیدرید فتالیک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "انیدرید فتالیک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "فتالیک انیدرید",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "phthalic anhydride",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "14-epoxy-isocyanate",
+    "no": 14,
+    "title": "۱۴ ـ اپوکسی، ایزوسیانات‌ها و مواد اولیه شوینده",
+    "shortLabel": "اپوکسی و ایزوسیانات",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [
+      "«ملامین» و melamine برای کشف خانواده فعال‌اند؛ LAB و LABSA دو محصول مستقل‌اند."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "رزین اپوکسی",
+        "اپوکسی رزین",
+        "آنیلین",
+        "تولوئن دی ایزوسیانات",
+        "تولوئن دی ایزو سیانات",
+        "متیلن دی ایزوسیانات",
+        "متیلن دی فنیل دی ایزوسیانات",
+        "آلکیل بنزن خطی",
+        "اسید سولفونیک آلکیل بنزن خطی",
+        "اسید آلکیل بنزن سولفونیک خطی",
+        "کریستال ملامین",
+        "ملامین کریستالی",
+        "ملامین"
+      ],
+      "en": [
+        "epoxy resin",
+        "epoxy resins",
+        "aniline",
+        "toluene diisocyanate",
+        "TDI",
+        "methylene diphenyl diisocyanate",
+        "MDI",
+        "linear alkylbenzene",
+        "linear alkyl benzene",
+        "LAB",
+        "linear alkylbenzene sulfonic acid",
+        "linear alkylbenzene sulphonic acid",
+        "LABSA",
+        "melamine crystals",
+        "crystalline melamine",
+        "melamine"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "epoxy",
+        "fa": "رزین اپوکسی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "رزین اپوکسی",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "اپوکسی رزین",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "epoxy resin",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "epoxy resins",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "epoxy-solid",
+        "fa": "رزین اپوکسی جامد",
+        "kind": "grade",
+        "parent": "epoxy",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "رزین اپوکسی جامد",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "اپوکسی رزین جامد",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "solid epoxy resin",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "epoxy-liquid",
+        "fa": "رزین اپوکسی مایع",
+        "kind": "grade",
+        "parent": "epoxy",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "رزین اپوکسی مایع",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "اپوکسی رزین مایع",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "liquid epoxy resin",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "aniline",
+        "fa": "آنیلین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "آنیلین",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "aniline",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "tdi",
+        "fa": "تولوئن دی‌ایزوسیانات",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "تولوئن دی ایزوسیانات",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "تولوئن دی ایزو سیانات",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "toluene diisocyanate",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "TDI",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "mdi",
+        "fa": "متیلن دی‌ایزوسیانات",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "متیلن دی ایزوسیانات",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "متیلن دی فنیل دی ایزوسیانات",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "methylene diphenyl diisocyanate",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "diphenylmethane diisocyanate",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "MDI",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "lab",
+        "fa": "آلکیل‌بنزن خطی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "آلکیل بنزن خطی",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "linear alkylbenzene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "linear alkyl benzene",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "LAB",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "labsa",
+        "fa": "اسید سولفونیک آلکیل‌بنزن خطی",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسید سولفونیک آلکیل بنزن خطی",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "اسید آلکیل بنزن سولفونیک خطی",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "linear alkylbenzene sulfonic acid",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "linear alkylbenzene sulphonic acid",
+            "role": "detect",
+            "flags": [
+              "composite"
+            ]
+          },
+          {
+            "p": "LABSA",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "melamine-crystals",
+        "fa": "کریستال ملامین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "کریستال ملامین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ملامین کریستالی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "melamine crystals",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "crystalline melamine",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "15-alcohols-ethanolamines",
+    "no": 15,
+    "title": "۱۵ ـ الکل‌ها، اتانول‌آمین‌ها و اسید نیتریک",
+    "shortLabel": "الکل‌ها و اتانول‌آمین",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [
+      "«دی اتیل هگزانول» تا تأیید هویت محصول فقط برای کشف مرتبط ثبت می‌شود (weak)."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "نرمال بوتانول",
+        "ایزوبوتانول",
+        "ایزو بوتانول",
+        "سیکلوهگزانول",
+        "دی اتیل هگزانول",
+        "منواتانول آمین",
+        "مونو اتانول آمین",
+        "دی اتانول آمین",
+        "تری اتانول آمین",
+        "اسید نیتریک",
+        "نیتریک اسید"
+      ],
+      "en": [
+        "n-butanol",
+        "normal butanol",
+        "n-butyl alcohol",
+        "isobutanol",
+        "isobutyl alcohol",
+        "cyclohexanol",
+        "ethylhexanol",
+        "2-ethylhexanol",
+        "monoethanolamine",
+        "mono ethanolamine",
+        "MEA",
+        "diethanolamine",
+        "di ethanolamine",
+        "DEA",
+        "triethanolamine",
+        "tri ethanolamine",
+        "TEA",
+        "nitric acid"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "n-butanol",
+        "fa": "نرمال بوتانول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "نرمال بوتانول",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ان بوتانول",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "n-butanol",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "normal butanol",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "n-butyl alcohol",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "isobutanol",
+        "fa": "ایزوبوتانول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "ایزوبوتانول",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "ایزو بوتانول",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "isobutanol",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "isobutyl alcohol",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "cyclohexanol",
+        "fa": "سیکلوهگزانول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "سیکلوهگزانول",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "cyclohexanol",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "ethylhexanol",
+        "fa": "دی اتیل هگزانول",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "دی اتیل هگزانول",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          }
+        ],
+        "enForms": [
+          {
+            "p": "ethylhexanol",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          },
+          {
+            "p": "2-ethylhexanol",
+            "role": "detect",
+            "flags": [
+              "weak"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "mea",
+        "fa": "مونو اتانول‌آمین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "منواتانول آمین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مونو اتانول آمین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "مونو اتانول‌آمین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "monoethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "mono ethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "MEA",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "dea",
+        "fa": "دی اتانول‌آمین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "دی اتانول آمین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "دی‌اتانول‌آمین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "diethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "di ethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "DEA",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "tea",
+        "fa": "تری اتانول‌آمین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "تری اتانول آمین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "تری‌اتانول‌آمین",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "triethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "tri ethanolamine",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "TEA",
+            "role": "detect",
+            "flags": [
+              "acronym",
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "nitric-acid",
+        "fa": "اسید نیتریک",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "اسید نیتریک",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "نیتریک اسید",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "nitric acid",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "familyKey": "16-bitumen-baseoil-cuts",
+    "no": 16,
+    "title": "۱۶ ـ قیر، روغن پایه و برش‌های هیدروکربنی",
+    "shortLabel": "قیر و روغن پایه",
+    "group": 3,
+    "intervalMin": 240,
+    "notes": [
+      "برای روغن پایه: base oil/base oils/SN500 در زمینه روغن پایه پایش می‌شود؛ هر اشاره به «۵۰۰» معادل قطعی SN500 نیست.",
+      "علامت + در C3+ معنی دارد و در نرمال‌سازی حفظ می‌شود."
+    ],
+    "detectPhrases": {
+      "fa": [
+        "قیر",
+        "قیر نفتی",
+        "روغن پایه",
+        "روغن پایه ۵۰۰",
+        "روغن پایه گرید ۵۰۰",
+        "پنتان",
+        "پنتان پلاس",
+        "برش سنگین",
+        "برش سه کربنه و سنگین‌تر",
+        "برش C3+"
+      ],
+      "en": [
+        "bitumen",
+        "base oil",
+        "base oils",
+        "SN 500",
+        "SN500",
+        "pentane",
+        "pentanes plus",
+        "pentane plus",
+        "heavy hydrocarbon cut",
+        "heavy fraction",
+        "C3+ cut"
+      ]
+    },
+    "subjects": [
+      {
+        "key": "bitumen",
+        "fa": "قیر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "قیر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "قیر نفتی",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "bitumen",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "paving bitumen",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "asphalt binder",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "base-oil",
+        "fa": "روغن پایه (گرید نامشخص)",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": true,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "روغن پایه",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "base oil",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "base oils",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "base-oil-500",
+        "fa": "روغن پایه ۵۰۰",
+        "kind": "grade",
+        "parent": "base-oil",
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "روغن پایه ۵۰۰",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "روغن پایه گرید ۵۰۰",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "SN 500",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "SN500",
+            "role": "detect",
+            "flags": [
+              "fa-query"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "pentane",
+        "fa": "پنتان",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پنتان",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "pentane",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "pentanes-plus",
+        "fa": "پنتان پلاس",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "پنتان پلاس",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "پنتان و سنگین‌تر",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "pentanes plus",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "pentane plus",
+            "role": "detect",
+            "flags": []
+          }
+        ]
+      },
+      {
+        "key": "heavy-cut",
+        "fa": "برش سنگین",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": [
+          "refinery",
+          "petrochemical",
+          "crude",
+          "distillation",
+          "refining",
+          "feedstock",
+          "پالایشگاه",
+          "پتروشیمی",
+          "تقطیر",
+          "خوراک"
+        ],
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "برش سنگین",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "برش سنگین هیدروکربنی",
+            "role": "precise",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "heavy hydrocarbon cut",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "heavy fraction",
+            "role": "detect",
+            "flags": [
+              "ctx"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "c3plus",
+        "fa": "برش سه‌کربنه و سنگین‌تر",
+        "kind": "product",
+        "parent": null,
+        "familyGeneric": false,
+        "contextTerms": null,
+        "patterns": null,
+        "faForms": [
+          {
+            "p": "برش سه کربنه و سنگین‌تر",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "برش C3+",
+            "role": "detect",
+            "flags": []
+          }
+        ],
+        "enForms": [
+          {
+            "p": "C3+ cut",
+            "role": "detect",
+            "flags": []
+          },
+          {
+            "p": "C3 plus cut",
+            "role": "precise",
+            "flags": []
+          },
+          {
+            "p": "C3 and heavier",
+            "role": "precise",
+            "flags": []
+          }
+        ]
+      }
+    ]
+  }
+]

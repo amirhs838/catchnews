@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox, Globe2, Building2 } from 'lucide-react';
+import { Radio, History, Settings, Satellite, Newspaper, Radar, Send, Bot, Inbox, Globe2, Building2, PackageSearch } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -13,6 +13,7 @@ interface HeaderBarProps {
   onOpenSaved: () => void;
   onOpenSettings: () => void;
   onOpenMonitor: () => void;
+  onOpenCoverage: () => void;
   onOpenTelegram?: () => void;
   onOpenAi?: () => void;
   onOpenEditorial?: () => void;
@@ -20,7 +21,7 @@ interface HeaderBarProps {
   savedCount: number;
 }
 
-export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, onOpenTelegram, onOpenAi, onOpenEditorial, onOpenSources, savedCount }: HeaderBarProps) {
+export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMonitor, onOpenCoverage, onOpenTelegram, onOpenAi, onOpenEditorial, onOpenSources, savedCount }: HeaderBarProps) {
   const [now, setNow] = useState<Date | null>(null);
   const [engine, setEngine] = useState<{ ok: boolean; latencyMs: number } | null>(null);
 
@@ -103,6 +104,14 @@ export function HeaderBar({ onOpenHistory, onOpenSaved, onOpenSettings, onOpenMo
                 </Button>
               </TooltipTrigger>
               <TooltipContent>پایش خودکار کلمات کلیدی</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={onOpenCoverage} aria-label="پوشش محصولات کالایی">
+                  <PackageSearch className="h-[18px] w-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>پوشش محصولات کالایی — اخبار هر محصول/گرید و دلیل انتخاب</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
