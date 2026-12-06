@@ -36,11 +36,14 @@ async function printDry() {
   console.log(`Preset: ${COMMODITY_PRESET_KEY}  |  خانواده‌ها: ${p(stats.families)} | موضوعات: ${p(stats.subjects)} (محصول ${p(stats.products)} / گرید ${p(stats.grades)})`);
   console.log(`عبارت‌ها — فارسی: ${p(stats.faForms)} (کشف: ${p(stats.detectFa)}) | انگلیسی: ${p(stats.enForms)} (کشف: ${p(stats.detectEn)})`);
   console.log('═'.repeat(72));
-  console.log('گروه | فاصله | عمل | خانواده | عبارت fa/en (کشف) | chunk fa/en | شناسه پایش');
+  console.log('گروه | فاصله | عمل | خانواده | عبارت fa/en (کشف) | جدید fa/en | chunk fa/en | شناسه پایش');
   for (const r of report.rows) {
     console.log(
-      `${p(r.group).padStart(4)} | ${p(r.intervalMin + ' دقیقه').padStart(10)} | ${r.action === 'create' ? 'ایجاد' : 'به‌روزرسانی'} | ${r.title} | ${p(r.faPhrases.total)}/${p(r.enPhrases.total)} (${p(r.faPhrases.detect)}/${p(r.enPhrases.detect)}) | ${p(r.faChunks)}/${p(r.enChunks)} | ${r.existingMonitorId ?? '—'}`,
+      `${p(r.group).padStart(4)} | ${p(r.intervalMin + ' دقیقه').padStart(10)} | ${r.action === 'create' ? 'ایجاد' : 'به‌روزرسانی'} | ${r.title} | ${p(r.faPhrases.total)}/${p(r.enPhrases.total)} (${p(r.faPhrases.detect)}/${p(r.enPhrases.detect)}) | ${p(r.faAdded.length)}/${p(r.enAdded.length)} | ${p(r.faChunks)}/${p(r.enChunks)} | ${r.existingMonitorId ?? '—'}`,
     );
+    if (r.faAdded.length > 0) console.log(`      + fa (${p(r.faAdded.length)}): ${r.faAdded.join('، ')}`);
+    if (r.enAdded.length > 0) console.log(`      + en (${p(r.enAdded.length)}): ${r.enAdded.join('، ')}`);
+    for (const n of r.notes) console.log(`      توجه: ${n}`);
   }
   console.log('─'.repeat(72));
   console.log(`مجموع preset: ${p(report.totals.create)} ایجاد | ${p(report.totals.update)} به‌روزرسانی`);

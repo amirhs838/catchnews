@@ -13,14 +13,19 @@
 
 import { db } from '@/lib/db';
 import { COMMODITY_FAMILIES, type GlossaryFamily } from './commodity-glossary';
-import { joinPhraseList } from './normalize';
+import { joinPhraseList, splitPhraseList } from './normalize';
 import { buildQueriesForSource } from './query-builder';
+import { normalizeCommodityText } from './product-match';
 import { SOURCES } from './sources';
 
 export const COMMODITY_PRESET_KEY = 'commodity-spot-v1';
 export const GROUP_INTERVAL_MIN: Record<number, number> = { 1: 60, 2: 120, 3: 240 };
 export const TELEGRAM_SEND_SPACING_MS = 5000; // فاصله ارسال تکی به تلگرام
 const STAGGER_OFFSET_MS = 2 * 60_000; // آفست شروع پلکانی هر خانواده
+
+// مستثنی‌های فعلی سردبیر (از تنظیمات واقعی رکوردهای موجود خوانده شد) —
+// در به‌روزرسانی، exclude موجود رکورد دست‌نخورده می‌ماند؛ فقط برای رکوردهای تازه همین پیش‌فرض می‌آید
+export const EDITOR_DEFAULT_EXCLUDE = 'فوتبال,صهیونیستی,صهیونیست,اسرائیل,بازیکن';
 
 // ─── استخراج عبارت‌ها از واژه‌نامه ───────────────────────────
 
@@ -174,6 +179,8 @@ export interface DryRunRow {
   existingMonitorId?: number;
   faPhrases: { total: number; detect: number };
   enPhrases: { total: number; detect: number };
+  faAdded: string[]; // عبارت‌های واقعاً جدید نسبت به رکورد فعلی
+  enAdded: string[];
   faSynonymsChars: number;
   enSynonymsChars: number;
   faChunks: number;
@@ -206,6 +213,23 @@ async function currentSourceCounts(): Promise<{ fa: number; en: number }> {
   };
 }
 
+/** مقایسه عبارت‌های spec با رکورد فعلی — خروجی: عبارت‌های واقعاً جدید (نرمال‌شده، بدون تکرار) */
+function addedPhrases(specPhrases: string[], current: { keyword: string | null; synonyms: string }): string[] {
+  const existing = new Set(
+    splitPhraseList(`${current.keyword ?? ''},${current.synonyms}`).map((p) => normalizeCommodityText(p)),
+  );
+  existing.delete('');
+  const seen = new Set<string>();
+  const added: string[] = [];
+  for (const p of specPhrases) {
+    const n = normalizeCommodityText(p);
+    if (!n || existing.has(n) || seen.has(n)) continue;
+    seen.add(n);
+    added.push(p);
+  }
+  return added;
+}
+
 export async function presetDryRun(): Promise<DryRunReport> {
   const specs = buildPresetSpecs();
   const existing = await db.monitoredKeyword.findMany({ where: { presetKey: COMMODITY_PRESET_KEY } });
@@ -226,6 +250,7 @@ export async function presetDryRun(): Promise<DryRunReport> {
     const notes: string[] = [];
     if (cur && ![60, 120, 240].includes(cur.intervalMin)) notes.push(`فاصله دستی فعلی (${cur.intervalMin} دقیقه) حفظ می‌شود`);
     if (cur && cur.sendMode !== 'single') notes.push('حالت ارسال فعلی حفظ می‌شود');
+    if (cur && cur.exclude && cur.exclude !== EDITOR_DEFAULT_EXCLUDE) notes.push('مستثنی‌های دستی سردبیر حفظ می‌شود');
     rows.push({
       familyKey: spec.familyKey,
       title: spec.title,
@@ -235,6 +260,8 @@ export async function presetDryRun(): Promise<DryRunReport> {
       existingMonitorId: cur?.id,
       faPhrases: { total: spec.faPhrases.length, detect: spec.faDetect.length },
       enPhrases: { total: spec.enPhrases.length, detect: spec.enDetect.length },
+      faAdded: cur ? addedPhrases(spec.faPhrases, { keyword: cur.faKeyword, synonyms: cur.faSynonyms }) : [...spec.faPhrases],
+      enAdded: cur ? addedPhrases(spec.enPhrases, { keyword: cur.enKeyword, synonyms: cur.enSynonyms }) : [...spec.enPhrases],
       faSynonymsChars: spec.faSynonyms.length,
       enSynonymsChars: spec.enSynonyms.length,
       faChunks: load.faChunks,
@@ -304,7 +331,7 @@ export async function presetApply(): Promise<ApplyReport> {
           enKeyword: spec.enKeyword || null,
           faSynonyms: spec.faSynonyms,
           enSynonyms: spec.enSynonyms,
-          exclude: '',
+          exclude: EDITOR_DEFAULT_EXCLUDE, // مستثنی فعلی سردبیر برای رکوردهای تازه
           timeRange: 'h24',
           sources: '[]',
           intervalMin: spec.intervalMin,
@@ -324,7 +351,7 @@ export async function presetApply(): Promise<ApplyReport> {
       report.created++;
       index++;
     } else {
-      // حفظ تاریخچه/Baseline/مقصد تلگرام/وضعیت — فقط محتوای عبارت‌ها به‌روز می‌شود
+      // حفظ تاریخچه/Baseline/مقصد تلگرام/وضعیت/مستثنی‌های سردبیر — فقط محتوای عبارت‌ها به‌روز می‌شود
       const keepManualInterval = ![60, 120, 240].includes(cur.intervalMin);
       intervalKeptManual = keepManualInterval;
       await db.monitoredKeyword.update({
@@ -335,7 +362,7 @@ export async function presetApply(): Promise<ApplyReport> {
           enKeyword: spec.enKeyword || null,
           faSynonyms: spec.faSynonyms,
           enSynonyms: spec.enSynonyms,
-          exclude: '',
+          exclude: cur.exclude, // مستثنی‌های دستی سردبیر هرگز بازنویسی نمی‌شود
           ...(keepManualInterval ? {} : { intervalMin: spec.intervalMin }),
         },
       });

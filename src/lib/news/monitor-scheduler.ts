@@ -20,6 +20,9 @@ import { splitPhraseList, joinPhraseList } from './normalize';
 import { COMMODITY_PRESET_KEY } from './commodity-preset';
 import { getCommodityFamily } from './commodity-glossary';
 import { matchProductFamily, type ProductMatch } from './product-match';
+import { TOPICS_PRESET_KEY } from './topics-preset';
+import { getTopicFamily } from './topic-glossary';
+import { matchTopics } from './topic-match';
 import { SOURCE_BY_ID } from './sources';
 import { TelegramError } from './telegram';
 import type { ArticleDTO, SearchRequest } from './types';
@@ -341,26 +344,25 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
 
   // گیت پایش‌های Preset کالایی — برچسب محصول/گرید فقط با شاهد واقعی
   const presetFamily = m.presetKey === COMMODITY_PRESET_KEY ? getCommodityFamily(m.familyKey) : null;
+  // پایش‌های موضوعی پتروتایمز — شاهد موضوعی در تیتر/لید برای پذیرش کافی است
+  const topicFamily = m.presetKey === TOPICS_PRESET_KEY ? getTopicFamily(m.familyKey) : null;
 
   // ثبت مقالات و تطبیق با کلمات پایش
   const matched: { articleId: number; keywords: string[]; evidence: ProductMatch[] }[] = [];
   for (const dto of results) {
     const row = await db.article.findUnique({ where: { fingerprint: dto.fingerprint } });
     if (!row) continue;
-    const ok = articleMatchesKeywords(
-      { titleOriginal: row.titleOriginal, titlePersian: row.titlePersian, description: row.description },
-      { faKeyword: m.faKeyword, enKeyword: m.enKeyword, faSynonyms: m.faSynonyms, enSynonyms: m.enSynonyms },
-    );
-    if (!ok) continue;
 
     let keywords: string[];
     let evidenceRows: ProductMatch[] = [];
 
-    if (presetFamily) {
-      // برچسب‌گذاری واژه‌نامه‌ای — گیت نهایی برای پایش کالایی
-      const res = matchProductFamily({ title: row.titleOriginal, lead: row.description }, presetFamily);
+    if (topicFamily) {
+      // مسیر موضوعی: برچسب هر موضوع فقط با شاهد همان موضوع در تیتر/لید
+      const res = matchTopics(
+        { title: row.titleOriginal, lead: row.description, titleAlt: row.titlePersian },
+        topicFamily,
+      );
       if (res.matches.length === 0) {
-        // شفافیت: دلیل رد ثبت می‌شود
         await db.rejectedResult
           .create({
             data: {
@@ -368,25 +370,52 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
               url: row.url.slice(0, 500),
               title: (row.titleOriginal || '').slice(0, 300) || null,
               sourceId: row.sourceId,
-              reason: 'پایش کالایی: برچسب محصول تأیید نشد' + (res.rejected.length > 0 ? ` — ${res.rejected.slice(0, 2).join(' | ')}` : ''),
+              reason: 'پایش موضوعی: شاهد موضوعی در تیتر/لید تأیید نشد' + (res.rejected.length > 0 ? ` — ${res.rejected.slice(0, 2).join(' | ')}` : ''),
             },
           })
           .catch(() => {});
         continue;
       }
-      evidenceRows = res.matches;
       keywords = [...new Set(res.matches.map((x) => x.label))].slice(0, 12);
-      await mergeLabelEvidence(row.id, evidenceRows, keywords);
     } else {
-      keywords = [m.name || m.faKeyword || m.enKeyword || `monitor-${m.id}`];
-      // ثبت کلمات مطابق‌شده در خود مقاله
-      try {
-        const existing = JSON.parse(row.matchedKeywords || '[]') as string[];
-        const kwLabel = keywords[0];
-        if (!existing.includes(kwLabel)) {
-          await db.article.update({ where: { id: row.id }, data: { matchedKeywords: JSON.stringify([...existing, kwLabel]) } });
+      const ok = articleMatchesKeywords(
+        { titleOriginal: row.titleOriginal, titlePersian: row.titlePersian, description: row.description },
+        { faKeyword: m.faKeyword, enKeyword: m.enKeyword, faSynonyms: m.faSynonyms, enSynonyms: m.enSynonyms },
+      );
+      if (!ok) continue;
+
+      if (presetFamily) {
+        // برچسب‌گذاری واژه‌نامه‌ای — گیت نهایی برای پایش کالایی
+        const res = matchProductFamily({ title: row.titleOriginal, lead: row.description }, presetFamily);
+        if (res.matches.length === 0) {
+          // شفافیت: دلیل رد ثبت می‌شود
+          await db.rejectedResult
+            .create({
+              data: {
+                jobId,
+                url: row.url.slice(0, 500),
+                title: (row.titleOriginal || '').slice(0, 300) || null,
+                sourceId: row.sourceId,
+                reason: 'پایش کالایی: برچسب محصول تأیید نشد' + (res.rejected.length > 0 ? ` — ${res.rejected.slice(0, 2).join(' | ')}` : ''),
+              },
+            })
+            .catch(() => {});
+          continue;
         }
-      } catch { /* ignore */ }
+        evidenceRows = res.matches;
+        keywords = [...new Set(res.matches.map((x) => x.label))].slice(0, 12);
+        await mergeLabelEvidence(row.id, evidenceRows, keywords);
+      } else {
+        keywords = [m.name || m.faKeyword || m.enKeyword || `monitor-${m.id}`];
+        // ثبت کلمات مطابق‌شده در خود مقاله
+        try {
+          const existing = JSON.parse(row.matchedKeywords || '[]') as string[];
+          const kwLabel = keywords[0];
+          if (!existing.includes(kwLabel)) {
+            await db.article.update({ where: { id: row.id }, data: { matchedKeywords: JSON.stringify([...existing, kwLabel]) } });
+          }
+        } catch { /* ignore */ }
+      }
     }
     matched.push({ articleId: row.id, keywords, evidence: evidenceRows });
   }

@@ -54,6 +54,9 @@ export interface GlossaryFamily {
   group: 1 | 2 | 3; // 1: هر ۶۰ دقیقه | 2: هر ۱۲۰ دقیقه | 3: هر ۲۴۰ دقیقه
   notes?: string[];
   familyForms?: { fa: GlossaryPhrase[]; en: GlossaryPhrase[] }; // کشف خانواده بدون محصول مشخص
+  // شاهد زمینه مخصوص مخفف‌های این خانواده (مثل HRC در رسانه فولاد) —
+  // به شاهد زمینه شیمیایی مشترک اضافه می‌شود؛ خانواده‌های بدون این فیلد رفتار قبلی دارند
+  acronymContextTerms?: string[];
   subjects: GlossarySubject[];
 }
 
@@ -102,7 +105,31 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
     title: '۰۲ ـ کود و آمونیاک',
     shortLabel: 'کود و آمونیاک',
     group: 1,
-    notes: ['اوره و آمونیاک در یک نوبت جست‌وجو می‌شوند اما برچسب‌های جدا دارند؛ خبر «توقف صادرات آمونیاک» فقط آمونیاک است.'],
+    notes: [
+      'اوره و آمونیاک در یک نوبت جست‌وجو می‌شوند اما برچسب‌های جدا دارند؛ خبر «توقف صادرات آمونیاک» فقط آمونیاک است.',
+      'خبر عمومی کود/کود نیتروژنی با برچسب خانواده پذیرفته می‌شود؛ برچسب «اوره»، «آمونیاک» یا «دی‌آمونیوم فسفات» فقط با شاهد همان محصول.',
+    ],
+    // کشف خانواده در رسانه عمومی — برچسب خانواده «کود و آمونیاک»
+    familyForms: {
+      fa: [
+        { p: 'کود شیمیایی', detect: true },
+        { p: 'کودهای شیمیایی', detect: true },
+        { p: 'کود نیتروژنی', detect: true },
+        { p: 'کودهای نیتروژنی', detect: true },
+        { p: 'کود ازته', detect: true },
+        { p: 'کودهای ازته', detect: true },
+      ],
+      en: [
+        { p: 'fertilizer', detect: true },
+        { p: 'fertiliser', detect: true },
+        { p: 'fertilizers', detect: true },
+        { p: 'fertilisers', detect: true },
+        { p: 'nitrogen fertilizer', detect: true },
+        { p: 'nitrogen fertiliser', detect: true },
+        { p: 'nitrogenous fertilizers', detect: true },
+        { p: 'nitrogenous fertilisers', detect: true },
+      ],
+    },
     subjects: [
       {
         key: 'urea',
@@ -238,7 +265,18 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
     notes: [
       'LR2 مشخصه حمل محموله است؛ برچسب «نفتا LR2» فقط با شاهد نفتکش/محموله/حمل ثبت می‌شود.',
       'کامای داخل 1,3-butadiene جزء نام ماده است و در نرمال‌سازی حفظ می‌شود.',
+      'خبر عمومی الفین/اولفین (مثل حاشیه سود الفین‌ها) با برچسب خانواده پذیرفته می‌شود حتی اگر نام اتیلن/پروپیلن نیامده باشد.',
     ],
+    // کشف خانواده الفین بدون محصول مشخص — برچسب خانواده «نفتا و الفین‌ها»
+    familyForms: {
+      fa: [
+        { p: 'الفین', detect: true },
+        { p: 'الفین‌ها', detect: true },
+        { p: 'اولفین', detect: true },
+        { p: 'اولفین‌ها', detect: true },
+      ],
+      en: [{ p: 'olefin', detect: true }, { p: 'olefins', detect: true }],
+    },
     subjects: [
       {
         key: 'naphtha',
@@ -526,6 +564,10 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
     title: '۰۷ ـ آروماتیک‌ها و استایرن',
     shortLabel: 'آروماتیک‌ها',
     group: 2,
+    notes: [
+      '«زایلین/زایلن» عمومی برچسب «زایلین» می‌گیرد؛ «زایلین مخلوط»، «پارازایلین» و «ارتوزایلین» به شاهد اختصاصی نیاز دارند.',
+      'برچسب «آروماتیک‌ها» در رسانه عمومی فقط با زمینه پتروشیمی/بازار مواد شیمیایی ثبت می‌شود.',
+    ],
     subjects: [
       {
         key: 'benzene',
@@ -552,6 +594,7 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         key: 'mixed-xylenes',
         fa: 'زایلین مخلوط',
         kind: 'product',
+        parent: 'xylene-generic',
         faForms: [{ p: 'زایلین مخلوط', detect: true }, { p: 'زایلن مخلوط' }, { p: 'مخلوط زایلن‌ها' }],
         enForms: [{ p: 'mixed xylenes', detect: true }, { p: 'mixed xylene' }],
       },
@@ -559,6 +602,7 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         key: 'paraxylene',
         fa: 'پارازایلین',
         kind: 'product',
+        parent: 'xylene-generic',
         faForms: [{ p: 'پارازایلین', detect: true }, { p: 'پارازایلن' }, { p: 'پارا زایلن' }],
         enForms: [{ p: 'paraxylene', detect: true }, { p: 'para-xylene' }, { p: 'p-xylene', detect: true }],
       },
@@ -566,15 +610,44 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         key: 'orthoxylene',
         fa: 'ارتوزایلین',
         kind: 'product',
+        parent: 'xylene-generic',
         faForms: [{ p: 'ارتوزایلین', detect: true }, { p: 'ارتوزایلن' }, { p: 'اورتوزایلن' }],
         enForms: [{ p: 'orthoxylene', detect: true }, { p: 'ortho-xylene' }, { p: 'o-xylene', detect: true }],
+      },
+      {
+        key: 'xylene-generic',
+        fa: 'زایلین',
+        kind: 'product',
+        familyGeneric: true, // داخل «زایلین مخلوط/پارازایلین/ارتوزایلین» برچسب جدا نمی‌گیرد
+        faForms: [{ p: 'زایلین', detect: true }, { p: 'زایلن', detect: true }],
+        enForms: [{ p: 'xylene', detect: true }, { p: 'xylenes', detect: true }],
       },
       {
         key: 'heavy-aromatics',
         fa: 'آروماتیک سنگین',
         kind: 'product',
+        parent: 'aromatics-generic',
         faForms: [{ p: 'آروماتیک سنگین', detect: true }, { p: 'آروماتیک‌های سنگین' }],
         enForms: [{ p: 'heavy aromatics', detect: true }, { p: 'heavy aromatic hydrocarbons' }],
+      },
+      {
+        key: 'aromatics-generic',
+        fa: 'آروماتیک‌ها',
+        kind: 'product',
+        familyGeneric: true, // داخل «آروماتیک‌های سنگین» برچسب جدا نمی‌گیرد
+        // در رسانه عمومی زمینه پتروشیمی/بازار مواد شیمیایی لازم است (خبر محیط‌زیستی صرف برچسب نمی‌گیرد)
+        contextTerms: [
+          'petrochemical', 'chemical', 'chemicals', 'market', 'price', 'prices', 'margin', 'margins', 'supply', 'demand',
+          'production', 'producer', 'capacity', 'export', 'exports', 'import', 'imports', 'refinery', 'cracker',
+          'benzene', 'toluene', 'xylene', 'styrene', 'spot', 'tender', 'پتروشیمی', 'شیمیایی', 'بازار', 'قیمت',
+          'عرضه', 'تقاضا', 'تولید', 'صادرات', 'واردات', 'حاشیه سود', 'پالایشگاه', 'کراکر', 'مجتمع', 'تندر', 'مناقصه',
+        ],
+        faForms: [
+          { p: 'آروماتیک‌ها', detect: true },
+          { p: 'مواد آروماتیکی', detect: true },
+          { p: 'هیدروکربن‌های آروماتیک', detect: true },
+        ],
+        enForms: [{ p: 'aromatics', detect: true }, { p: 'aromatic hydrocarbons', detect: true }],
       },
       {
         key: 'styrene-monomer',
@@ -761,6 +834,14 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         enForms: [{ p: 'jet fuel', detect: true }, { p: 'aviation turbine fuel', detect: true }],
       },
       {
+        key: 'aviation-fuel',
+        fa: 'سوخت هوانوردی',
+        kind: 'product',
+        // برای کشف خبر خانواده سوخت هوانوردی؛ انتساب به «سوخت جت» فقط با شاهد خودِ جت (jet fuel / aviation turbine fuel)
+        faForms: [{ p: 'سوخت هوانوردی', detect: true }],
+        enForms: [{ p: 'aviation fuel', detect: true }, { p: 'aviation fuels', detect: true }],
+      },
+      {
         key: 'fuel-oil',
         fa: 'نفت کوره',
         kind: 'product',
@@ -796,6 +877,13 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
     notes: [
       '«سنگ آهن» و iron ore برای کشف فعال‌اند؛ گرید ۶۲٪ فقط با ذکر عیار ثبت می‌شود.',
       'نام «کک» عمومی است — نوع متالورژیکی/نفتی از متن مشخص می‌شود؛ تطبیق «کک» ضعیف است.',
+      'مخفف‌های HRC/CRC در رسانه تخصصی فولاد برای کشف فعال‌اند؛ در رسانه عمومی نشانه فولادی (steel، coil، mill، rolled steel) لازم است.',
+    ],
+    // شاهد زمینه مخصوص مخفف‌های این خانواده — علاوه بر شاهد زمینه شیمیایی مشترک
+    acronymContextTerms: [
+      'steel', 'steels', 'steelmaking', 'steelmaker', 'steelmaking', 'coil', 'coils', 'mill', 'mills', 'rolled', 'rolling',
+      'iron', 'ore', 'mining', 'metallurgical', 'فولاد', 'فولادسازی', 'کلاف', 'ورق', 'نورد', 'آهن', 'سنگ آهن', 'میلگرد',
+      'تختال', 'اسلب', 'بیلت', 'قراضه', 'زغال', 'کک', 'معدن', 'فروشگاه فولاد',
     ],
     subjects: [
       {
@@ -882,14 +970,22 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         fa: 'ورق گرم',
         kind: 'product',
         faForms: [{ p: 'ورق گرم', detect: true }, { p: 'ورق نورد گرم' }, { p: 'کلاف گرم', detect: true }],
-        enForms: [{ p: 'hot rolled coil', detect: true }, { p: 'hot rolled steel coil', detect: true }],
+        enForms: [
+          { p: 'hot rolled coil', detect: true },
+          { p: 'hot rolled steel coil', detect: true },
+          { p: 'HRC', detect: true, acronym: true, fa: true }, // نگاشت: HRC ← ورق گرم/کلاف گرم
+        ],
       },
       {
         key: 'crc',
         fa: 'ورق سرد',
         kind: 'product',
         faForms: [{ p: 'ورق سرد', detect: true }, { p: 'ورق نورد سرد' }, { p: 'کلاف سرد', detect: true }],
-        enForms: [{ p: 'cold rolled coil', detect: true }, { p: 'cold rolled steel coil', detect: true }],
+        enForms: [
+          { p: 'cold rolled coil', detect: true },
+          { p: 'cold rolled steel coil', detect: true },
+          { p: 'CRC', detect: true, acronym: true, fa: true }, // نگاشت: CRC ← ورق سرد/کلاف سرد
+        ],
       },
     ],
   },
@@ -981,7 +1077,10 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
     notes: [
       '«پلی استایرن» و polystyrene برای کشف عمومی خانواده فعال‌اند.',
       'در نام کامل محصولات مرکبی مثل ABS یا SBR، صرف حضور نام اجزای شیمیایی به مونومرها برچسب نمی‌زند.',
+      'خبر عمومی لاستیک مصنوعی برچسب «لاستیک مصنوعی» می‌گیرد؛ PBR فقط در زمینه لاستیک/بوتادین/الاستومر به «پلی‌بوتادین رابر» نگاشت می‌شود.',
     ],
+    // شاهد زمینه مخصوص مخفف PBR — علاوه بر شاهد زمینه شیمیایی مشترک
+    acronymContextTerms: ['rubber', 'butadiene', 'elastomer', 'tire', 'tyre', 'tires', 'tyres', 'لاستیک', 'کائوچو', 'رابر', 'تایر', 'پلیمر', 'بوتادین'],
     familyForms: {
       fa: [{ p: 'پلی استایرن', detect: true }],
       en: [{ p: 'polystyrene', detect: true }],
@@ -1049,6 +1148,7 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         enForms: [
           { p: 'polybutadiene rubber', detect: true, composite: true },
           { p: 'butadiene rubber', detect: true, composite: true },
+          { p: 'PBR', detect: true, acronym: true, fa: true }, // نگاشت: PBR در زمینه لاستیک ← پلی‌بوتادین رابر
         ],
       },
       {
@@ -1057,6 +1157,14 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         kind: 'product',
         faForms: [{ p: 'اکریلونیتریل', detect: true }, { p: 'اکریلو نیتریل', detect: true }, { p: 'آکریلونیتریل', detect: true }],
         enForms: [{ p: 'acrylonitrile', detect: true }, { p: 'ACN', detect: true, acronym: true, fa: true }],
+      },
+      {
+        key: 'synthetic-rubber',
+        fa: 'لاستیک مصنوعی',
+        kind: 'product',
+        // خبر عمومی لاستیک مصنوعی — برچسب موضوعی، بدون نیاز به نام محصول مشخص
+        faForms: [{ p: 'لاستیک مصنوعی', detect: true }, { p: 'کائوچوی مصنوعی', detect: true }, { p: 'کائوچو مصنوعی', detect: true }],
+        enForms: [{ p: 'synthetic rubber', detect: true }, { p: 'synthetic rubbers', detect: true }],
       },
       {
         key: 'abs',
@@ -1278,7 +1386,11 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         fa: 'دی اتیل هگزانول',
         kind: 'product',
         faForms: [{ p: 'دی اتیل هگزانول', detect: true, weak: true }],
-        enForms: [{ p: 'ethylhexanol', detect: true, weak: true }, { p: '2-ethylhexanol', detect: true, weak: true }],
+        enForms: [
+          { p: 'ethylhexanol', detect: true, weak: true },
+          { p: '2-ethylhexanol', detect: true, weak: true },
+          { p: '2-EH', detect: true, acronym: true, fa: true, weak: true }, // شکل اختصاری برای کشف — هویت ردیف بدون تغییر (weak حفظ شد)
+        ],
       },
       {
         key: 'mea',
@@ -1331,6 +1443,19 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         enForms: [{ p: 'bitumen', detect: true }, { p: 'paving bitumen' }, { p: 'asphalt binder' }],
       },
       {
+        key: 'asphalt',
+        fa: 'قیر (اسفالت)',
+        kind: 'product',
+        // نگاشت برای کشف: asphalt ← زنجیره قیر؛ فقط با شاهد بازار (خبر آسفالت‌ریزی شهری برچسب نمی‌گیرد)
+        contextTerms: [
+          'price', 'prices', 'pricing', 'market', 'markets', 'supply', 'demand', 'production', 'exports', 'imports',
+          'export', 'import', 'tender', 'bitumen', 'refinery', 'producer', 'قیمت', 'بهای', 'بازار', 'عرضه', 'تقاضا',
+          'تولید', 'صادرات', 'واردات', 'تندر', 'مناقصه', 'قیر', 'پالایشگاه', 'محموله',
+        ],
+        faForms: [],
+        enForms: [{ p: 'asphalt', detect: true }],
+      },
+      {
         key: 'base-oil',
         fa: 'روغن پایه (گرید نامشخص)',
         kind: 'product',
@@ -1366,7 +1491,24 @@ export const COMMODITY_FAMILIES: GlossaryFamily[] = [
         kind: 'product',
         contextTerms: ['refinery', 'petrochemical', 'crude', 'distillation', 'refining', 'feedstock', 'پالایشگاه', 'پتروشیمی', 'تقطیر', 'خوراک'],
         faForms: [{ p: 'برش سنگین', detect: true }, { p: 'برش سنگین هیدروکربنی' }],
-        enForms: [{ p: 'heavy hydrocarbon cut', detect: true }, { p: 'heavy fraction', detect: true, ctx: true }],
+        enForms: [
+          { p: 'heavy hydrocarbon cut', detect: true },
+          { p: 'heavy fraction', detect: true, ctx: true },
+          { p: 'heavy ends', detect: true, ctx: true }, // نگاشت برای کشف: heavy ends ← برش‌های سنگین (با شاهد متن)
+        ],
+      },
+      {
+        key: 'c5plus',
+        fa: 'هیدروکربن‌های پنج‌کربنه و سنگین‌تر',
+        kind: 'product',
+        // نگاشت برای کشف: C5+ hydrocarbons ← هیدروکربن‌های پنج‌کربنه و سنگین‌تر —
+        // انتساب به محصول/گرید مشخص به شاهد متن وابسته است
+        contextTerms: [
+          'refinery', 'petrochemical', 'crude', 'distillation', 'refining', 'feedstock', 'cracker', 'naphtha', 'steam',
+          'پالایشگاه', 'پتروشیمی', 'تقطیر', 'خوراک', 'کراکر', 'نفتا', 'مجتمع',
+        ],
+        faForms: [],
+        enForms: [{ p: 'C5+ hydrocarbons', detect: true }],
       },
       {
         key: 'c3plus',

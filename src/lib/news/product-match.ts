@@ -277,8 +277,11 @@ export function matchProductFamily(input: { title: string; lead?: string | null 
 
   if (evidence.length === 0) return { matches: [], rejected };
 
-  // ── نگهبان ۱: مخفف‌ها شاهد زمینه شیمیایی لازم دارند ──
-  const contextOk = hasContext(combinedNorm, CHEMICAL_CONTEXT_TERMS);
+  // ── نگهبان ۱: مخفف‌ها شاهد زمینه لازم دارند ──
+  // شاهد زمینه شیمیایی مشترک + شاهد مخصوص خانواده (مثل steel برای HRC/CRC و rubber برای PBR)
+  const familyAcronymCtx = family.acronymContextTerms ?? [];
+  const contextTerms = familyAcronymCtx.length > 0 ? [...CHEMICAL_CONTEXT_TERMS, ...familyAcronymCtx] : CHEMICAL_CONTEXT_TERMS;
+  const contextOk = hasContext(combinedNorm, contextTerms);
   if (!contextOk) {
     for (let i = evidence.length - 1; i >= 0; i--) {
       // شواهد غیرمخفف حفظ می‌شوند؛ مخفف‌ها بدون زمینه رد می‌شوند
