@@ -8,6 +8,7 @@
 import { db } from '@/lib/db';
 import { formatJalaliDate, formatTehranTime } from './time';
 import type { ArticleDTO } from './types';
+import type { ProductMatch } from './product-match';
 
 const API_BASE = 'https://api.telegram.org';
 
@@ -235,7 +236,7 @@ const escapeHtml = (s: string): string =>
 const toPersianDigits = (s: string | number): string =>
   String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 
-export function buildArticleMessage(article: ArticleDTO, keywords: string[]): string {
+export function buildArticleMessage(article: ArticleDTO, keywords: string[], evidence?: ProductMatch[]): string {
   const kw = keywords.join(' | ');
   const sourceName = article.language === 'en' ? article.sourceNameEn || article.sourceName : article.sourceName;
   const pub = article.publishedAtUtc ? new Date(article.publishedAtUtc) : null;
@@ -254,9 +255,23 @@ export function buildArticleMessage(article: ArticleDTO, keywords: string[]): st
     ``,
     `<b>لید:</b>`,
     escapeHtml(lead),
-    ``,
-    `🔗 <a href="${article.canonicalUrl || article.url}">لینک خبر</a>`,
   ];
+
+  // شواهد برچسب‌گذاری کالایی — عبارت واقعی تطبیق‌خورده از تیتر/لید
+  const ev = (evidence ?? []).slice(0, 6);
+  if (ev.length > 0) {
+    lines.push(``, `<b>🏷 برچسب‌های کالا و شواهد:</b>`);
+    for (const e of ev) {
+      const fieldFa = e.field === 'title' ? 'تیتر' : 'لید';
+      const langFa = e.lang === 'fa' ? 'فارسی' : 'انگلیسی';
+      const kindFa = e.kind === 'grade' ? 'گرید' : e.kind === 'family' ? 'خانواده' : 'محصول';
+      const weakNote = e.weak ? ' — ⚠ نیازمند بررسی موضوع' : '';
+      const note = e.note ? ` — ${escapeHtml(e.note)}` : '';
+      lines.push(`• «${escapeHtml(e.phrase)}» — ${escapeHtml(e.label)} (${kindFa}، ${fieldFa}، ${langFa})${weakNote}${note}`);
+    }
+  }
+
+  lines.push(``, `🔗 <a href="${article.canonicalUrl || article.url}">لینک خبر</a>`);
   return lines.join('\n');
 }
 
@@ -280,6 +295,7 @@ export interface DigestEntry {
   deliveryId: number;
   article: ArticleDTO;
   keywords: string[];
+  evidence?: ProductMatch[];
 }
 
 /** یک بخش خبری داخل پیام گروهی */
@@ -289,11 +305,14 @@ function digestEntryBlock(entry: DigestEntry, index: number): string {
   const timeFa = pub ? `${formatJalaliDate(pub)} ${formatTehranTime(pub)}` : '—';
   const sourceName = a.language === 'en' ? a.sourceNameEn || a.sourceName : a.sourceName;
   const lead = (a.description || '').trim().slice(0, 220);
+  const ev = (entry.evidence ?? []).slice(0, 3);
+  const evLine = ev.length > 0 ? `🔎 شواهد: ${ev.map((e) => `«${escapeHtml(e.phrase)}»${e.weak ? ' ⚠' : ''}`).join('، ')}` : '';
   const lines = [
     `<b>📰 خبر ${toPersianDigits(index + 1)}</b> — ${escapeHtml(sourceName)} | 🕒 ${timeFa}`,
     `<b><a href="${a.canonicalUrl || a.url}">${escapeHtml(a.titleOriginal)}</a></b>`,
     lead ? escapeHtml(lead) : '',
     `🏷 ${escapeHtml(entry.keywords.join(' | '))}`,
+    evLine,
   ];
   return lines.filter((l) => l !== '').join('\n');
 }

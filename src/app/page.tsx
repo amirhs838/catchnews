@@ -9,7 +9,7 @@ import { ResultsSummary } from '@/components/news/results-summary';
 import { LatestNewsCard } from '@/components/news/latest-news-card';
 import { SourceStatusStrip } from '@/components/news/source-status-strip';
 import { NewsList } from '@/components/news/news-list';
-import { HistoryDialog, SavedDialog, MonitorDialog, SettingsDialog } from '@/components/news/dialogs';
+import { HistoryDialog, SavedDialog, MonitorDialog, SettingsDialog, CommodityCoverageDialog } from '@/components/news/dialogs';
 import { TelegramDialog, AiDialog, EditorialQueueDialog } from '@/components/news/editorial-dialogs';
 import { SourceDialog } from '@/components/news/source-dialog';
 import { useNewsSearch } from '@/hooks/use-news-search';
@@ -45,6 +45,7 @@ export default function Home() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [telegramOpen, setTelegramOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -208,6 +209,7 @@ export default function Home() {
         onOpenSaved={() => setSavedOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenMonitor={() => setMonitorOpen(true)}
+        onOpenCoverage={() => setCoverageOpen(true)}
         onOpenTelegram={() => setTelegramOpen(true)}
         onOpenAi={() => setAiOpen(true)}
         onOpenEditorial={() => setEditorialOpen(true)}
@@ -310,6 +312,7 @@ export default function Home() {
       />
       <SavedDialog open={savedOpen} onOpenChange={setSavedOpen} savedCount={savedCount} onChanged={loadSavedCount} />
       <MonitorDialog open={monitorOpen} onOpenChange={setMonitorOpen} />
+      <CommodityCoverageDialog open={coverageOpen} onOpenChange={setCoverageOpen} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <TelegramDialog open={telegramOpen} onOpenChange={setTelegramOpen} />
       <AiDialog open={aiOpen} onOpenChange={setAiOpen} />
