@@ -1,6 +1,15 @@
 // ─────────────────────────────────────────────────────────────
 // Relevance Engine — امتیاز ارتباط سبک و مستقل (BM25-گونه)
 // اخبار نامرتبط پیش از مرتب‌سازی زمانی حذف می‌شوند.
+//
+// قانون پذیرش (رفع باگ برچسب جعلی):
+// - واژه‌های عمومی زبان (به/در/از/با/the/of/...) در پوشش شمرده نمی‌شوند
+// - عبارت چندکلمه‌ای فقط با «عبارت کامل در متن» یا «حداقل نیمی از
+//   واژه‌های معنادار» پذیرفته می‌شود؛ تطبیق صرفاً با حرف اضافه یا
+//   واژه عمومی، امتیاز صفر دارد (قبلاً هر خبری با «به» قبول می‌شد و
+//   برچسب کلیدواژه‌ای می‌گرفت که در متنش وجود نداشت)
+// - برچسب matched فقط برای عبارت‌هایی ثبت می‌شود که واقعاً در متن
+//   هستند یا واژه‌های معنادارشان واقعاً پوشش داده شده‌اند
 // ─────────────────────────────────────────────────────────────
 
 import { normalizeForMatch, tokenize } from './normalize';
@@ -17,6 +26,24 @@ export interface RelevanceResult {
   score: number;
   matched: string[];
   excluded: boolean;
+}
+
+/** واژه‌های عمومی زبان — در پوشش عبارت شمرده نمی‌شوند */
+const STOPWORDS = new Set([
+  // فارسی
+  'به', 'در', 'از', 'با', 'که', 'این', 'را', 'برای', 'و', 'تا', 'بر', 'می', 'است',
+  'آن', 'یک', 'های', 'یا', 'هم', 'نیز', 'شود', 'شده', 'شد', 'کرد', 'کند', 'دارد',
+  'بود', 'ها', 'های', 'هر', 'اما', 'اگر', 'همه', 'بین', 'روی', 'سوی', 'دور',
+  // انگلیسی
+  'the', 'a', 'an', 'of', 'on', 'in', 'for', 'to', 'with', 'and', 'or', 'is',
+  'are', 'was', 'were', 'at', 'by', 'from', 'as', 'it', 'its', 'this', 'that',
+  'be', 'has', 'have', 'had', 'will', 'would', 'can', 'could', 'not', 'no',
+  'but', 'about', 'after', 'before', 'over', 'under', 'amid', 'vs', 'per',
+  'up', 'down', 'out', 'into', 'than', 'then', 'so', 'such', 'may', 'might',
+]);
+
+function meaningfulWords(kw: string): string[] {
+  return tokenize(kw).filter((w) => w.length >= 2 && !STOPWORDS.has(w));
 }
 
 function containsAll(hay: string, words: string[]): boolean {
@@ -44,28 +71,38 @@ export function scoreRelevance(input: RelevanceInput): RelevanceResult {
     if (!kwN) continue;
     const kwWords = tokenize(kw);
     if (kwWords.length === 0) continue;
+    const realWords = meaningfulWords(kw);
+    if (realWords.length === 0) continue; // عبارت تماماً عمومی — بی‌معنا
+
+    // واقعاً در متن هست؟ (عبارت کامل — مرجع نهایی پایش‌ها هم همین است)
+    const inTitleFull = title.includes(kwN);
+    const inBothFull = both.includes(kwN);
+    const fullPhrase = inTitleFull || inBothFull;
+
+    const realInTitle = realWords.filter((w) => title.includes(w));
+    const realInDesc = realWords.filter((w) => desc.includes(w));
+    const realCoverage = (realInTitle.length + realInDesc.length) / realWords.length;
 
     let s = 0;
     // تطبیق عبارت چندکلمه‌ای کامل در عنوان — بیشترین وزن
-    if (title.includes(kwN)) s += 10;
-    else if (both.includes(kwN)) s += 5; // در توضیحات عمومی
-
-    // پوشش تک‌تک کلمات (جست‌وجوی تمام کلمات)
-    const inTitleWords = kwWords.filter((w) => title.includes(w));
-    const inDescWords = kwWords.filter((w) => desc.includes(w));
-    const coverage = (inTitleWords.length + inDescWords.length) / kwWords.length;
+    if (inTitleFull) s += 10;
+    else if (inBothFull) s += 5; // در توضیحات عمومی
 
     if (kwWords.length > 1) {
-      // تطبیق چندکلمه‌ای پشت سر هم (عبارت ناقص)
-      if (s === 0 && title.includes(kwN.replace(/\s+/g, ' '))) s += 6;
-      s += coverage * 4;
-      if (inTitleWords.length === kwWords.length) s += 3; // همه کلمات در عنوان
+      // پوشش واژه‌های معنادار (حرف اضافه/واژه عمومی شمرده نمی‌شود)
+      s += realCoverage * 4;
+      if (realInTitle.length === realWords.length) s += 3; // همه واژه‌های معنادار در عنوان
+      // آستانه پذیرش: عبارت کامل یا حداقل نیمی از واژه‌های معنادار
+      if (!fullPhrase && realCoverage < 0.5) s = 0;
     } else {
-      s += (inTitleWords.length > 0 ? 4 : 0) + (inDescWords.length > 0 ? 1.5 : 0);
+      // تک‌واژه: فقط وقتی واقعاً در متن است امتیاز دارد
+      if (!fullPhrase) s = 0;
+      if (realInTitle.length > 0) s += 4;
+      else if (realInDesc.length > 0) s += 1.5;
     }
 
-    // حالت all: همه کلمات باید در عنوان+توضیحات باشند
-    if (input.matchMode === 'all' && !containsAll(both, kwWords)) s = 0;
+    // حالت all: همه واژه‌های معنادار باید در عنوان+توضیحات باشند
+    if (input.matchMode === 'all' && !containsAll(both, realWords)) s = 0;
     if (s > 0) {
       matched.push(kw);
       best = Math.max(best, s);
