@@ -8,6 +8,10 @@
 //   واژه‌های معنادار» پذیرفته می‌شود؛ تطبیق صرفاً با حرف اضافه یا
 //   واژه عمومی، امتیاز صفر دارد (قبلاً هر خبری با «به» قبول می‌شد و
 //   برچسب کلیدواژه‌ای می‌گرفت که در متنش وجود نداشت)
+// - پوشش واژه‌ها سطح «توکن» سنجیده می‌شود نه زیررشته: کلیدواژه
+//   «بوتادی‌ان» (بوتادی + ان) دیگر با هر واژه‌ای که «ان» در دلش دارد
+//   (دانشجویان، خواهران، آنفلوآنزا...) برچسب جعلی نمی‌گیرد
+//   (رفع باگ دوم برچسب جعلی — نیم‌فاصله توکن را می‌شکند)
 // - برچسب matched فقط برای عبارت‌هایی ثبت می‌شود که واقعاً در متن
 //   هستند یا واژه‌های معنادارشان واقعاً پوشش داده شده‌اند
 // ─────────────────────────────────────────────────────────────
@@ -46,14 +50,15 @@ function meaningfulWords(kw: string): string[] {
   return tokenize(kw).filter((w) => w.length >= 2 && !STOPWORDS.has(w));
 }
 
-function containsAll(hay: string, words: string[]): boolean {
-  return words.every((w) => hay.includes(w));
-}
-
 export function scoreRelevance(input: RelevanceInput): RelevanceResult {
   const title = normalizeForMatch(input.title || '');
   const desc = normalizeForMatch(input.description || '');
   const both = `${title} ${desc}`;
+
+  // توکن‌های واقعی متن — پوشش واژه‌های کلیدواژه سطح توکن سنجیده می‌شود
+  // (تطبیق زیررشته‌ای، واژه‌های کوتاه مثل «ان» را در «دانشجویان» هم می‌یافت)
+  const titleTokens = new Set(tokenize(input.title || ''));
+  const descTokens = new Set(tokenize(input.description || ''));
 
   // حذف کلمات مستثنی‌شده — رد قطعی
   for (const ex of input.excludeTerms) {
@@ -79,8 +84,8 @@ export function scoreRelevance(input: RelevanceInput): RelevanceResult {
     const inBothFull = both.includes(kwN);
     const fullPhrase = inTitleFull || inBothFull;
 
-    const realInTitle = realWords.filter((w) => title.includes(w));
-    const realInDesc = realWords.filter((w) => desc.includes(w));
+    const realInTitle = realWords.filter((w) => titleTokens.has(w));
+    const realInDesc = realWords.filter((w) => descTokens.has(w));
     const realCoverage = (realInTitle.length + realInDesc.length) / realWords.length;
 
     let s = 0;
@@ -101,8 +106,8 @@ export function scoreRelevance(input: RelevanceInput): RelevanceResult {
       else if (realInDesc.length > 0) s += 1.5;
     }
 
-    // حالت all: همه واژه‌های معنادار باید در عنوان+توضیحات باشند
-    if (input.matchMode === 'all' && !containsAll(both, realWords)) s = 0;
+    // حالت all: همه واژه‌های معنادار باید در عنوان+توضیحات باشند (سطح توکن)
+    if (input.matchMode === 'all' && !realWords.every((w) => titleTokens.has(w) || descTokens.has(w))) s = 0;
     if (s > 0) {
       matched.push(kw);
       best = Math.max(best, s);

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // واژه‌نامه موضوعی نسخه پتروتایمز — شناسه پایدار: petrotimes-topics-v1
 //
-// چهار پایش دوزبانه، ۳۲ موضوع مستقل:
+// چهار پایش دوزبانه، ۳۹ موضوع مستقل:
 // - هر موضوع یک «برچسب سردبیری» با شاهد متن در تیتر/لید دارد
 // - پذیرش خبر: حداقل یک شاهد موضوعی معتبر در تیتر یا لید کافی است
 //   (بدون گیت محصول کالاداده — برچسب هر موضوع مستقل ثبت می‌شود)
@@ -59,7 +59,7 @@ const ASPHALT_MARKET_CTX = [
 ];
 
 export const TOPIC_FAMILIES: TopicFamily[] = [
-  // ─── پایش A ـ بازار نفت خام و اوپک — هر ۱۲۰ دقیقه — ۹ موضوع ──
+  // ─── پایش A ـ بازار نفت خام و اوپک — هر ۱۲۰ دقیقه — ۱۰ موضوع ──
   {
     key: 'A-crude-opec',
     letter: 'A',
@@ -106,8 +106,15 @@ export const TOPIC_FAMILIES: TopicFamily[] = [
       {
         key: 'oil-production',
         fa: 'تولید نفت',
-        faForms: [{ p: 'تولید نفت', detect: true }, { p: 'تولید نفت خام' }],
-        enForms: [{ p: 'oil production', detect: true }, { p: 'crude production' }, { p: 'oil output', detect: true }, { p: 'crude output' }],
+        faForms: [{ p: 'تولید نفت', detect: true }, { p: 'تولید نفت خام' }, { p: 'استخراج نفت', detect: true }],
+        enForms: [{ p: 'oil production', detect: true }, { p: 'crude production' }, { p: 'oil output', detect: true }, { p: 'crude output' }, { p: 'oil extraction' }],
+      },
+      {
+        key: 'tanker',
+        fa: 'نفتکش',
+        // حمل نفت دریایی — حادثه/تحول نفتکش‌ها برای بازار نفت خبر است
+        faForms: [{ p: 'نفتکش', detect: true }, { p: 'ناوگان نفتکش' }],
+        enForms: [{ p: 'oil tanker', detect: true }, { p: 'crude tanker' }, { p: 'crude oil tanker' }],
       },
       {
         key: 'crude-inventories',
@@ -145,7 +152,7 @@ export const TOPIC_FAMILIES: TopicFamily[] = [
     ],
   },
 
-  // ─── پایش B ـ گاز، LNG، اتان و قیمت انرژی — هر ۱۲۰ دقیقه — ۵ موضوع ──
+  // ─── پایش B ـ گاز، LNG، اتان و قیمت انرژی — هر ۱۲۰ دقیقه — ۸ موضوع ──
   {
     key: 'B-gas-lng-energy',
     letter: 'B',
@@ -199,6 +206,24 @@ export const TOPIC_FAMILIES: TopicFamily[] = [
         fa: 'قیمت انرژی',
         faForms: [{ p: 'قیمت انرژی', detect: true }, { p: 'قیمت‌های انرژی' }, { p: 'بهای انرژی' }],
         enForms: [{ p: 'energy prices', detect: true }, { p: 'energy pricing' }, { p: 'energy costs' }],
+      },
+      {
+        key: 'cng',
+        fa: 'گاز فشرده (CNG)',
+        faForms: [{ p: 'سی‌ان‌جی', detect: true }, { p: 'سی ان جی', detect: true }, { p: 'گاز فشرده', detect: true }],
+        enForms: [{ p: 'CNG', detect: true, acronym: true }, { p: 'compressed natural gas', detect: true }],
+      },
+      {
+        key: 'fuel-supply',
+        fa: 'تأمین سوخت',
+        faForms: [{ p: 'تأمین سوخت', detect: true }, { p: 'تامین سوخت', detect: true }],
+        enForms: [{ p: 'fuel supply', detect: true }, { p: 'fuel supplies' }],
+      },
+      {
+        key: 'gas-production',
+        fa: 'تولید گاز',
+        faForms: [{ p: 'تولید گاز', detect: true }, { p: 'گاز تولیدی' }, { p: 'استخراج گاز' }],
+        enForms: [{ p: 'gas production', detect: true }, { p: 'gas output' }],
       },
     ],
   },
@@ -303,7 +328,7 @@ export const TOPIC_FAMILIES: TopicFamily[] = [
     ],
   },
 
-  // ─── پایش D ـ تأسیسات و نهادهای صنعت — هر ۲۴۰ دقیقه — ۶ موضوع ──
+  // ─── پایش D ـ تأسیسات و نهادهای صنعت — هر ۲۴۰ دقیقه — ۹ موضوع ──
   {
     key: 'D-facilities-institutions',
     letter: 'D',
@@ -358,6 +383,24 @@ export const TOPIC_FAMILIES: TopicFamily[] = [
           { p: 'National Petrochemical Company', ctxTerms: IRAN_MARKET_CTX },
           { p: 'NPC', detect: true, acronym: true, ctxTerms: IRAN_MARKET_CTX },
         ],
+      },
+      {
+        key: 'oil-ministry',
+        fa: 'وزارت نفت',
+        faForms: [{ p: 'وزارت نفت', detect: true }, { p: 'وزیر نفت' }],
+        enForms: [{ p: 'Ministry of Petroleum', detect: true }, { p: 'Oil Ministry', detect: true }, { p: 'Ministry of Oil' }],
+      },
+      {
+        key: 'oil-industry',
+        fa: 'صنعت نفت',
+        faForms: [{ p: 'صنعت نفت', detect: true }, { p: 'صنایع نفت' }],
+        enForms: [{ p: 'oil industry', detect: true }, { p: 'petroleum industry', detect: true }],
+      },
+      {
+        key: 'gas-network',
+        fa: 'گازرسانی',
+        faForms: [{ p: 'گازرسانی', detect: true }, { p: 'شبکه گاز', detect: true }],
+        enForms: [{ p: 'gas distribution', detect: true }, { p: 'gas grid' }],
       },
     ],
   },
