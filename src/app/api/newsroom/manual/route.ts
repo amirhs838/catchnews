@@ -37,6 +37,8 @@ export async function POST(req: NextRequest) {
     const titleOriginal = providedTitle || fallbackTitle.slice(0, 200);
 
     const keyword = String(b.keyword ?? '').trim().slice(0, 120);
+    // دسته‌بندی دستی ادمین — در صورت ورود، در بازنویسی حفظ می‌شود و مدل حق تغییرش را ندارد
+    const category = String(b.category ?? '').trim().slice(0, 120);
     // تشخیص زبان روی کل متن (تیتر + بدنه) — اگر متن کاملاً انگلیسی و بدون حرف فارسی باشد → en
     const language = detectSourceLanguage(`${titleOriginal}\n${rawText}`);
 
@@ -55,6 +57,7 @@ export async function POST(req: NextRequest) {
         publishedAtUtc: new Date(),
         keywords: JSON.stringify(keyword ? [keyword] : []),
         fullText: rawText,
+        category: category || null,
         textSubmittedAt: new Date(),
         status: 'text_submitted',
       },

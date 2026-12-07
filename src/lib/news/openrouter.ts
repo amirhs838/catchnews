@@ -196,10 +196,11 @@ const MAX_TOKEN_CEILING = 16000;
  * - خطاهای موقت شبکه/نرخ → retry با backoff
  * - قطع‌شدن خروجی به‌دلیل سقف توکن → ارتقای خودکار maxTokens (تا سقف ایمن) و تلاش مجدد
  * - opts.maxTokens: سقف توکن صداکننده (حالت‌هایی که خروجی طولانی JSON دارند)
+ * - opts.temperature: override دما برای صداکننده‌های خاص (مثلاً بازنویسی مجدد برای تنوع خروجی)
  */
 export async function chatCompletion(
   messages: ChatMessage[],
-  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number }; maxTokens?: number } = {},
+  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number }; maxTokens?: number; temperature?: number } = {},
 ): Promise<AiCallResult> {
   const settings = await getAiSettings();
   if (!settings.apiKey) throw new Error('کلید OpenRouter تنظیم نشده است');
@@ -214,7 +215,13 @@ export async function chatCompletion(
     let attempt = 0;
     while (attempt <= settings.retries) {
       try {
-        const result = await callOnce(model, messages, { ...settings, maxTokens }, opts.jsonSchema, opts.articleId);
+        const result = await callOnce(
+          model,
+          messages,
+          { ...settings, maxTokens, temperature: opts.temperature ?? settings.temperature },
+          opts.jsonSchema,
+          opts.articleId,
+        );
         // محاسبه هزینه تخمینی از قیمت‌گذاری OpenRouter
         const cost = await estimateFromCatalog(model, result.inputTokens, result.outputTokens);
         result.costUsd = cost;

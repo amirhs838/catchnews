@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { faNum, jalaliDate, tehranTime, relativeFa } from '@/lib/news/format-client';
+import { CATEGORY_SUGGESTIONS } from '@/lib/news/newsroom-constants';
 
 interface NewsroomListItem {
   id: number;
@@ -82,6 +83,7 @@ export default function NewsroomPage() {
   const [manualOpen, setManualOpen] = useState(false);
   const [mTitle, setMTitle] = useState('');
   const [mUrl, setMUrl] = useState('');
+  const [mCategory, setMCategory] = useState('');
   const [mText, setMText] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -197,7 +199,7 @@ export default function NewsroomPage() {
       const res = await fetch('/api/newsroom/manual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: mTitle, url: mUrl, rawText: mText }),
+        body: JSON.stringify({ title: mTitle, url: mUrl, rawText: mText, category: mCategory }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'ساخت خبر ناموفق بود');
@@ -207,6 +209,7 @@ export default function NewsroomPage() {
       setManualOpen(false);
       setMTitle('');
       setMUrl('');
+      setMCategory('');
       setMText('');
       router.push(`/newsroom/${d.id}`);
     } catch (e) {
@@ -214,7 +217,7 @@ export default function NewsroomPage() {
     } finally {
       setCreating(false);
     }
-  }, [mText, mTitle, mUrl, router]);
+  }, [mText, mTitle, mUrl, mCategory, router]);
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30">
@@ -507,6 +510,26 @@ export default function NewsroomPage() {
               <Label className="text-[12px]">لینک منبع (اختیاری)</Label>
               <Input dir="ltr" value={mUrl} onChange={(e) => setMUrl(e.target.value)} placeholder="https://example.com/news/..." className="text-left text-[13px]" />
             </div>
+          </div>
+
+          <div className="shrink-0 space-y-1.5">
+            <Label className="text-[12px]">دسته‌بندی (اختیاری)</Label>
+            <Input value={mCategory} onChange={(e) => setMCategory(e.target.value)} placeholder="دسته‌بندی خبر — آزاد بنویسید یا از پیشنهادها انتخاب کنید؛ اگر خالی باشد هوش مصنوعی انتخاب می‌کند" className="text-[13px]" />
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="دسته‌بندی‌های پیشنهادی">
+              {CATEGORY_SUGGESTIONS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setMCategory(c)}
+                  className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                    mCategory === c ? 'border-primary/40 bg-primary/10 font-medium text-primary' : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">دسته‌بندی انتخابی شما در بازنویسی‌های بعدی حفظ می‌شود.</p>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-1.5">

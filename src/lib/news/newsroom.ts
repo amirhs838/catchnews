@@ -95,12 +95,35 @@ const HEADLINE_FIX_SCHEMA = {
   properties: { headline: { type: 'string' } },
 };
 
+const ROTITR_SCHEMA = {
+  type: 'object',
+  required: ['rotitle'],
+  properties: { rotitle: { type: ['string', 'null'] } },
+};
+
 function parseHeadlineFix(raw: string): string | null {
   const text = extractJsonText(raw);
   const tryParse = (t: string): string | null => {
     try {
       const h = String((JSON.parse(t) as { headline?: string }).headline ?? '').trim();
       return h.length >= 8 ? h : null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParse(text);
+  if (direct) return direct;
+  const repaired = repairTruncatedJson(text);
+  return repaired ? tryParse(repaired) : null;
+}
+
+function parseRotitrOut(raw: string): string | null {
+  const text = extractJsonText(raw);
+  const tryParse = (t: string): string | null => {
+    try {
+      const v = (JSON.parse(t) as { rotitle?: string | null }).rotitle;
+      const s = v == null ? '' : String(v).trim();
+      return s.length >= 8 ? s : null;
     } catch {
       return null;
     }
@@ -140,6 +163,74 @@ async function regenerateHeadline(current: string, sourceTitle: string, articleI
       { jsonSchema: HEADLINE_FIX_SCHEMA, articleId, maxTokens: 400 },
     );
     return parseHeadlineFix(res.content);
+  } catch {
+    return null;
+  }
+}
+
+// ── روتیتر نقل‌قول — وقتی خبر نقل‌قول مستقیم از شخص مشخص دارد ──
+
+const QUOTE_MARKER_RE = /[«"][^»"]{10,}[»"]/;
+const ATTRIB_VERB_RE =
+  /(گفت(?:ه\s*(?:است|اند|ایم))?|اعلام\s+(?:کرد|داشت|کرده\s*است)|اظهار\s+(?:داشت|کرد)|عنوان\s+کرد|تأکید\s+کرد|تاکید\s+کرد|هشدار\s+داد|خاطرنشان\s+کرد|یادآور\s+شد|افزود|ادامه\s+داد|بیان\s+کرد|اشاره\s+کرد|توضیح\s+داد|گفته\s*است|\b(?:said|announced|stated|declared|warned|told|noted)\b)/;
+
+/**
+ * تشخیص برداری: آیا در متن، نقل‌قول مستقیم همراه با فعل نقل‌گفتار وجود دارد؟
+ * فقط برای تشخیص فرصت ساخت روتیتر نقل‌قول استفاده می‌شود؛ تصمیم نهایی با مدل است.
+ */
+export function hasAttributedQuote(text: string): boolean {
+  if (!QUOTE_MARKER_RE.test(text)) return false;
+  const positions: number[] = [];
+  const re = new RegExp(QUOTE_MARKER_RE.source, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null && positions.length < 3) {
+    positions.push(m.index);
+    if (ATTRIB_VERB_RE.test(text.slice(Math.max(0, m.index - 140), Math.min(text.length, m.index + m[0].length + 140)))) return true;
+    re.lastIndex = m.index + m[0].length;
+  }
+  return false;
+}
+
+/**
+ * ساخت روتیتر نقل‌قول: «[نام/سمت] گفت/اعلام کرد: «بخش کلیدی نقل‌قول»»
+ * طبق درخواست ادمین — وقتی اسم و سمت شخصی در خبر آمده، روتیتر باید انتساب نقل‌قول را نشان دهد.
+ * یک تلاش؛ در صورت خطا null (بدون توقف جریان بازنویسی).
+ */
+async function generateQuoteRotitr(headline: string, persianBody: string, articleId?: number): Promise<string | null> {
+  try {
+    const excerpt = persianBody.slice(0, 6000);
+    const res = await chatCompletion(
+      [
+        { role: 'system', content: 'تو دبیر روتیتر رسانه پتروتایمز (petrotimes.ir) هستی؛ فقط و فقط یک JSON معتبر برگردان.' },
+        {
+          role: 'user',
+          content: [
+            `تیتر نهایی خبر: ${headline}`,
+            '',
+            'متن خبر (نقل‌قول‌ها با گیومه فارسی مشخص‌اند):',
+            excerpt,
+            '',
+            'اگر در متن، نقل‌قول مستقیم از شخصی مشخص (که نام و/یا سمت او در متن آمده) وجود دارد، یک روتیتر بساز به این شکل:',
+            '[نام و/یا سمت دقیق شخص مطابق متن] + فعل نقل‌گفتار متناسب با لحن منبع (گفت / اعلام کرد / اظهار داشت / هشدار داد / تأکید کرد / ...) + دونقطه + بخش کلیدی نقل‌قول، عیناً با همان واژه‌های متن، درون گیومه فارسی «...»',
+            'نمونه‌ها:',
+            '- وزیر نفت اعلام کرد: «هدف ما رسیدن به ظرفیت دو میلیون بشکه در روز است»',
+            '- رئیس‌جمهور: «مذاکرات در مرحله حساسی قرار دارد»',
+            '',
+            'قواعد:',
+            '- علائم نگارشی دقیق: گیومه فارسی «...»، دونقطه بعد از فعل نقل‌گفتار، نیم‌فاصله درست.',
+            '- فعل و لحن نقل‌گفتار باید مطابق لحن واقعی جمله در متن باشد؛ نه خنثی‌سازی و نه اغراق.',
+            '- نام و سمت باید دقیقاً مطابق متن باشد؛ حدس نزن.',
+            '- روتیتر نباید عین یا شبیه تیتر خبر باشد.',
+            '- حداکثر حدود ۱۵ واژه.',
+            '- اگر در متن هیچ نقل‌قول مستقیم از شخص مشخصی نیست، rotitle را null برگردان.',
+            '',
+            'فقط این JSON را برگردان: {"rotitle": "..."} یا {"rotitle": null}',
+          ].join('\n'),
+        },
+      ],
+      { jsonSchema: ROTITR_SCHEMA, articleId, maxTokens: 300, temperature: 0.4 },
+    );
+    return parseRotitrOut(res.content);
   } catch {
     return null;
   }
@@ -340,6 +431,32 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     `- کلمات کلیدی پایش: ${splitList(nw.keywords).join(' | ') || '—'}`,
   ].join('\n');
 
+  // ── تشخیص بازنویسی مجدد: اگر خبر قبلاً تیتر/بدنه دارد، مدل باید خروجی متفاوت بسازد ──
+  const prevHeadline = (nw.headline ?? '').trim();
+  const prevLead = (nw.lead ?? '').trim();
+  const isReRewrite = Boolean(prevHeadline || (nw.body ?? '').trim());
+
+  // سیاست دسته‌بندی: مقدار موجود (تغییر دستی ادمین) همیشه حفظ می‌شود و مدل حق تغییرش را ندارد
+  const existingCategory = (nw.category ?? '').trim();
+  const categoryLine = existingCategory
+    ? `- دسته‌بندی: خبر قبلاً در دسته «${existingCategory}» قرار دارد — دقیقاً همین مقدار را عیناً در فیلد category برگردان؛ تغییر دسته‌بندی دستی ادمین مطلقاً ممنوع است`
+    : `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`;
+
+  const rotitrLine =
+    '- روتیتر (rotitle): اگر در خبر نقل‌قول مستقیم از شخصی مشخص (نام و/یا سمت او در متن آمده) وجود دارد، روتیتر را به شکل «[نام و/یا سمت دقیق مطابق متن] + فعل نقل‌گفتار متناسب با لحن منبع (گفت / اعلام کرد / اظهار داشت / هشدار داد / تأکید کرد / ...) + دونقطه + بخش کلیدی نقل‌قول، عیناً با همان واژه‌های متن، درون گیومه فارسی «...»» بساز؛ علائم نگارشی و لحن دقیق رعایت شود، حداکثر حدود ۱۵ واژه و نباید شبیه یا عین تیتر باشد؛ اگر نقل‌قول مستقیم از شخص مشخص وجود ندارد، فقط در صورت ارزش خبری واقعی روتایتر بده وگرنه null';
+
+  const variationBlock =
+    isReRewrite && mode === 'rewrite'
+      ? [
+          ``,
+          `### الزام تغییر نسبت به نسخه قبلی (بازنویسی مجدد)`,
+          `این خبر قبلاً یک‌بار بازنویسی شده است. نسخه قبلی:`,
+          `- تیتر قبلی: ${prevHeadline || '—'}`,
+          `- لید قبلی: ${prevLead || '—'}`,
+          `نسخه جدید باید در واژه‌گزینی، ساختار جملات و چینش پاراگراف‌ها به‌طور مشخص و ملموس متفاوت از نسخه قبلی باشد (صرفاً جابه‌جایی چند واژه یا مترادف‌سازی سطحی کافی نیست)؛ در عین حال همه اعداد، نام‌ها، داده‌ها و نقل‌قول‌ها باید دقیقاً مطابق منبع حفظ شوند و هیچ داده‌ای کم، زیاد یا اشتباه نشود.`,
+        ].join('\n')
+      : '';
+
   const userPayload =
     mode === 'translate'
       ? [
@@ -352,12 +469,14 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           `### دستور اجرایی — حالت ترجمه دقیق (بازنویسی مطلقاً ممنوع)`,
           `متن بالا کاملاً انگلیسی است و طبق سیاست تحریریه پتروتایمز هیچ‌گاه بازنویسی نمی‌شود. بدون اینکه بازنویسی کنی و بدون اینکه چیزی کم یا اضافه کنی، فقط دقیق ترجمه کن:`,
           `- headline: ترجمه تیتر منبع به روش Close Translation — همه اعداد، قیمت‌ها، نام اشخاص/شرکت‌ها/کشورها و معنای کامل تیتر حفظ شود؛ اما کپی واژه‌به‌واژه و ترجمه آینه‌ای تحت‌الفظی تیتر منبع ممنوع است؛ واژه‌گزینی و ساخت را مطابق تیترنویسی طبیعی خبری فارسی بازآرایی کن — تیتر نزدیک به تیتر منبع ولی نه عیناً همان`,
-          `- lead: ترجمه دقیق لید/پاراگراف نخست منبع — بدون افزودن یا حذف`,
+          `- lead: بر پایه لید/پاراگراف نخست منبع، اما به‌صورت لید خبری طبیعی و روان فارسی بنویس — نه ترجمه تحت‌الفظی خشک و رباتیک؛ همه اعداد، درصدها، قیمت‌ها، نام‌ها، سمت‌ها و داده‌های لید منبع باید عیناً و کامل حفظ شود و هیچ داده‌ای کم یا زیاد نشود؛ فقط ساخت جمله و چینش واژه‌ها به سبک لیدنویسی استاندارد خبری فارسی بازآرایی شود؛ الگوی تاریخ‌نگاری/انتساب ابتدای لید منبع (مثل WASHINGTON (Reuters) یا نام شهر در پرانتز) نباید کپی خشک در ابتدای لید بیاید`,
           `- body: ترجمه کامل همه پاراگراف‌ها به همان ترتیب منبع؛ میان‌تیترهای منبع = بلوک type=subheading سر جای خودش`,
           `- اعداد، واحدها، نام اشخاص/شرکت‌ها/کشورها، تاریخ‌ها و نقل‌قول‌ها عیناً مطابق منبع`,
-          `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
+          categoryLine,
+          rotitrLine,
           `- tags/keywords/meta_title/meta_description/focus_keyword/slug: از محتوای همین خبرِ ترجمه‌شده بساز`,
           `- editorial_status: همیشه ready — در حالت ترجمه داوری تحریریه انجام نمی‌شود`,
+          variationBlock,
           ``,
           `### واژه‌نامه اصطلاحات الزامی`,
           JSON.stringify(DEFAULT_GLOSSARY),
@@ -373,13 +492,18 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           structuralInfo,
           `- لید: طبق «استاندارد لید» مسترپرامپت در فیلد lead بنویس — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم، بدون مقدمه‌چینی`,
           `- تیتر (headline): تیتر سردبیری پتروتایمز است — عیناً کپی تیتر منبع یا ترجمه تحت‌الفظی آینه‌ای آن ممنوع است؛ همه اعداد، قیمت‌ها و نام‌های مهم تیتر منبع حفظ شود اما با واژه‌گزینی و ساخت متفاوت و مطابق «استاندارد تیتر» مسترپرامپت نوشته شود — نزدیک به تیتر منبع ولی نه عیناً همان`,
-          `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
+          categoryLine,
+          rotitrLine,
+          variationBlock,
           ``,
           `## Schema خروجی الزامی`,
           JSON.stringify(NEWSROOM_SCHEMA),
         ].join('\n');
 
   // ── فراخوانی مدل با تحمل خروجی قطع‌شده: خطای پارس → تلاش مجدد با سقف توکن بالاتر ──
+  // بازنویسی مجدد/حالت بازنویسی: دمای مؤثر حداقل ۰٫۶۵ تا خروجی هر بار واقعاً متفاوت باشد
+  // (تنوع خروجی — درخواست ادمین؛ حالت ترجمه به وفاداری حساس است و دمای تنظیمات می‌ماند)
+  const callTemperature = mode === 'rewrite' ? Math.max(ai.temperature, 0.65) : undefined;
   const notes: string[] = [];
   const OUTPUT_TOKEN_CEILING = 16000;
   let out: NewsroomAiOutput | null = null;
@@ -392,7 +516,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
         { role: 'system', content: prompt },
         { role: 'user', content: userPayload },
       ],
-      { jsonSchema: NEWSROOM_SCHEMA, articleId: nw.articleId ?? undefined, maxTokens: effectiveMaxTokens },
+      { jsonSchema: NEWSROOM_SCHEMA, articleId: nw.articleId ?? undefined, maxTokens: effectiveMaxTokens, temperature: callTemperature },
     );
     try {
       const parsed = parseNewsroomJson(result.content);
@@ -416,9 +540,11 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
 
   // نرمال‌سازی خروجی
   let headline = String(out.headline ?? '').trim();
-  const rotitle = out.rotitle ? String(out.rotitle).trim() : '';
+  let rotitle = out.rotitle ? String(out.rotitle).trim() : '';
   const bodyText = serializeBody(out.body ?? []);
-  const category = String(out.category ?? '').trim();
+  // دسته‌بندی: مقدار موجود (تغییر دستی ادمین) همیشه حفظ می‌شود — مدل حق تغییرش را ندارد
+  const existingCategoryFinal = (nw.category ?? '').trim();
+  const category = existingCategoryFinal || String(out.category ?? '').trim();
   const { keywords, tags } = ensureBrandTags(out);
   const metaTitle = String(out.meta_title ?? '').trim();
   const metaDescription = String(out.meta_description ?? '').trim();
@@ -426,6 +552,15 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   const focusKeyword = String(out.focus_keyword ?? '').trim();
 
   if (!headline || !bodyText) throw new Error('خروجی مدل فاقد تیتر یا بدنه خبر است');
+
+  // ── روتیتر نقل‌قول: اگر مدل روتیتر نداد ولی خبر نقل‌قول مستقیم از شخص مشخص دارد → ساخت خودکار ──
+  if (!rotitle && hasAttributedQuote(`${bodyText}\n${fullText}`)) {
+    const gen = await generateQuoteRotitr(headline, bodyText.length >= 200 ? bodyText : fullText, nw.articleId ?? undefined);
+    if (gen) {
+      rotitle = gen;
+      notes.push('روتیتر نقل‌قول به‌صورت خودکار از متن خبر ساخته شد');
+    }
+  }
 
   // ── سیاست تیتر (هر دو حالت فارسی/انگلیسی): تیتر نباید عین تیتر منبع باشد — نزدیک ولی متفاوت ──
   if (headlineIsNearCopy(headline, nw.titleOriginal)) {

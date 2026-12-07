@@ -618,15 +618,24 @@ export function NewsroomEditor({ id }: { id: number }) {
             />
           </FieldRow>
           <div className="grid gap-4 md:grid-cols-2">
-            <FieldRow label="دسته‌بندی" state={fillState.category}>
-              <>
-                <Input value={fields.category} onChange={(e) => setField('category', e.target.value)} placeholder="دسته‌بندی خبر" list="category-suggestions" />
-                <datalist id="category-suggestions">
+            <FieldRow label="دسته‌بندی" hint="تغییر دستی شما در بازنویسی‌های بعدی حفظ می‌شود" state={fillState.category}>
+              <div className="space-y-2">
+                <Input value={fields.category} onChange={(e) => setField('category', e.target.value)} placeholder="دسته‌بندی خبر — آزاد بنویسید یا از پیشنهادها انتخاب کنید" />
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="دسته‌بندی‌های پیشنهادی">
                   {CATEGORY_SUGGESTIONS.map((c) => (
-                    <option key={c} value={c} />
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setField('category', c)}
+                      className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                        fields.category === c ? 'border-primary/40 bg-primary/10 font-medium text-primary' : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
+                      }`}
+                    >
+                      {c}
+                    </button>
                   ))}
-                </datalist>
-              </>
+                </div>
+              </div>
             </FieldRow>
             <FieldRow label="برچسب‌ها" hint="جداشده با ویرگول — ۵ تا ۱۰ مورد" state={fillState.tags}>
               <Input value={fields.tags} onChange={(e) => setField('tags', e.target.value)} placeholder="برچسب‌های خبر" />
