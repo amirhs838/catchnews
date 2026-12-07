@@ -68,15 +68,138 @@ interface NewsroomAiOutput {
 
 const BRAND = NEWSROOM_BRAND;
 
-/** پارس JSON خروجی مدل با تحمل Markdown */
-function parseNewsroomJson(raw: string): NewsroomAiOutput {
+/** آیا تیتر خروجی تقریباً کپی تیتر منبع است؟ — مقایسه نرمال‌شده با اشتراک واژه‌ها (برای تست نیز استفاده می‌شود) */
+export function headlineIsNearCopy(headline: string, sourceTitle: string): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '') // اعراب و کشیده
+      .replace(/[\u200c\u200d\u200e\u200f]/g, ' ') // نیم‌فاصله و علامت‌های جهت → فاصله
+      .replace(/[«»"'“”‘’(){}\[\]<>…،؛,.:\-–—!?؟|\/+]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+  const a = norm(headline);
+  const b = norm(sourceTitle);
+  if (a.length < 3 || b.length < 3) return false;
+  const sa = new Set(a);
+  const sb = new Set(b);
+  let inter = 0;
+  for (const w of sa) if (sb.has(w)) inter++;
+  const union = new Set([...sa, ...sb]).size;
+  return union > 0 && inter / union >= 0.85;
+}
+
+const HEADLINE_FIX_SCHEMA = {
+  type: 'object',
+  required: ['headline'],
+  properties: { headline: { type: 'string' } },
+};
+
+function parseHeadlineFix(raw: string): string | null {
+  const text = extractJsonText(raw);
+  const tryParse = (t: string): string | null => {
+    try {
+      const h = String((JSON.parse(t) as { headline?: string }).headline ?? '').trim();
+      return h.length >= 8 ? h : null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParse(text);
+  if (direct) return direct;
+  const repaired = repairTruncatedJson(text);
+  return repaired ? tryParse(repaired) : null;
+}
+
+/**
+ * تیتر جایگزین وقتی تیتر تولیدشده تقریباً عین تیتر منبع است (سیاست Close Translation تیتر).
+ * یک تلاش؛ در صورت خطا یا باز هم کپی بودن، تیتر اصلی حفظ می‌شود.
+ */
+async function regenerateHeadline(current: string, sourceTitle: string, articleId?: number): Promise<string | null> {
+  try {
+    const res = await chatCompletion(
+      [
+        { role: 'system', content: 'تو دبیر تیتر رسانه پتروتایمز (petrotimes.ir) هستی؛ فقط و فقط یک JSON معتبر برگردان.' },
+        {
+          role: 'user',
+          content: [
+            'تیتر زیر برای خبری تولید شده اما تقریباً عین تیتر منبع است — طبق سیاست تحریریه پتروتایمز (Close Translation تیتر) این ممنوع است.',
+            '',
+            `تیتر منبع: ${sourceTitle}`,
+            `تیتر تولیدشده (مردود): ${current}`,
+            '',
+            'وظیفه: یک تیتر جایگزین بنویس که:',
+            '- نزدیک به تیتر منبع باشد و همه اعداد، درصدها، قیمت‌ها، ظرفیت‌ها و نام اشخاص/شرکت‌ها/کشورهای تیتر منبع را کامل و دقیق حفظ کند (هیچ داده‌ای کم، زیاد یا اشتباه نشود)',
+            '- اما عین کپی تیتر منبع نباشد: واژه‌گزینی و ساخت جمله باید متفاوت و مطابق تیترنویسی طبیعی خبری فارسی باشد',
+            '- ۷ تا ۱۴ واژه، بدون اغراق، کلیک‌بیت و قضاوت شخصی',
+            '',
+            'فقط این JSON را برگردان: {"headline": "تیتر جایگزین"}',
+          ].join('\n'),
+        },
+      ],
+      { jsonSchema: HEADLINE_FIX_SCHEMA, articleId, maxTokens: 400 },
+    );
+    return parseHeadlineFix(res.content);
+  } catch {
+    return null;
+  }
+}
+
+/** استخراج متن JSON از پاسخ احتمالاً Markdown‌دار مدل */
+function extractJsonText(raw: string): string {
   let text = raw.trim();
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fence) text = fence[1].trim();
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start >= 0 && end > start) text = text.slice(start, end + 1);
-  const obj = JSON.parse(text) as NewsroomAiOutput;
+  return text;
+}
+
+/**
+ * ترمیم JSON قطع‌شده/خراب — بستن رشته‌های باز و براکت‌های باز به‌ترتیب.
+ * خروجی مدل گاهی به سقف توکن می‌خورد و در میانه آرایه body قطع می‌شود؛
+ * JSON.parse در این حالت خطای «JSON Parse error: Expected ']'» می‌دهد.
+ * (برای تست نیز استفاده می‌شود)
+ */
+export function repairTruncatedJson(text: string): string | null {
+  try {
+    let s = text.trim();
+    const start = s.indexOf('{');
+    if (start < 0) return null;
+    s = s.slice(start);
+    const stack: string[] = [];
+    let inStr = false;
+    let esc = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (esc) {
+        esc = false;
+        continue;
+      }
+      if (inStr) {
+        if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') stack.push('}');
+      else if (ch === '[') stack.push(']');
+      else if (ch === '}' || ch === ']') stack.pop();
+    }
+    let repaired = s;
+    if (inStr) repaired += '"';
+    // حذف کلید بی‌مقدار معلق مثل ,"key": و کاما/بک‌تیک/فاصله انتهایی قبل از بستن براکت‌ها
+    repaired = repaired.replace(/,\s*"[^"]*"\s*(?::\s*)?$/, '');
+    repaired = repaired.replace(/[\s,`*]+$/, '');
+    while (stack.length) repaired += stack.pop();
+    return repaired;
+  } catch {
+    return null;
+  }
+}
+
+function validateNewsroomOutput(obj: NewsroomAiOutput): NewsroomAiOutput {
   if (!obj.headline || !Array.isArray(obj.body)) {
     throw new Error('فیلدهای ضروری (تیتر/بدنه) در خروجی مدل موجود نیست');
   }
@@ -84,6 +207,35 @@ function parseNewsroomJson(raw: string): NewsroomAiOutput {
     throw new Error('editorial_status نامعتبر است');
   }
   return obj;
+}
+
+export interface ParsedNewsroomJson {
+  obj: NewsroomAiOutput;
+  /** true = خروجی مدل قطع/خراب بود و به‌صورت خودکار ترمیم شد (بدنه ممکن است ناقص باشد) */
+  repaired: boolean;
+}
+
+function parseJsonLoose(s: string): NewsroomAiOutput | null {
+  try {
+    return JSON.parse(s) as NewsroomAiOutput;
+  } catch {
+    return null;
+  }
+}
+
+/** پارس JSON خروجی مدل با تحمل Markdown و ترمیم خودکار خروجی قطع‌شده (برای تست نیز استفاده می‌شود) */
+export function parseNewsroomJson(raw: string): ParsedNewsroomJson {
+  const text = extractJsonText(raw);
+  // ۱) پارس مستقیم JSON کامل — خطای اعتبارسنجی مستقیم بیرون می‌آید (نه از مسیر ترمیم)
+  const direct = parseJsonLoose(text);
+  if (direct) return { obj: validateNewsroomOutput(direct), repaired: false };
+  // ۲) خروجی قطع‌شده: از اولین { تا انتهای واقعی پاسخ (بدون برش lastIndexOf که محتوای نیمه‌نوشته را می‌بُرد)
+  const start = raw.indexOf('{');
+  const tail = start >= 0 ? raw.slice(start) : raw;
+  const repairedText = repairTruncatedJson(tail) ?? repairTruncatedJson(text);
+  const recovered = repairedText ? parseJsonLoose(repairedText) : null;
+  if (recovered) return { obj: validateNewsroomOutput(recovered), repaired: true };
+  throw new Error('خروجی مدل JSON معتبر نبود (احتمالاً ناقص یا قطع‌شده) — تلاش مجدد لازم است');
 }
 
 /** تبدیل هر مقدار (آرایه/رشته) به لیست تمیز */
@@ -199,7 +351,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           ``,
           `### دستور اجرایی — حالت ترجمه دقیق (بازنویسی مطلقاً ممنوع)`,
           `متن بالا کاملاً انگلیسی است و طبق سیاست تحریریه پتروتایمز هیچ‌گاه بازنویسی نمی‌شود. بدون اینکه بازنویسی کنی و بدون اینکه چیزی کم یا اضافه کنی، فقط دقیق ترجمه کن:`,
-          `- headline: ترجمه دقیق تیتر منبع — بدون بازنویسی`,
+          `- headline: ترجمه تیتر منبع به روش Close Translation — همه اعداد، قیمت‌ها، نام اشخاص/شرکت‌ها/کشورها و معنای کامل تیتر حفظ شود؛ اما کپی واژه‌به‌واژه و ترجمه آینه‌ای تحت‌الفظی تیتر منبع ممنوع است؛ واژه‌گزینی و ساخت را مطابق تیترنویسی طبیعی خبری فارسی بازآرایی کن — تیتر نزدیک به تیتر منبع ولی نه عیناً همان`,
           `- lead: ترجمه دقیق لید/پاراگراف نخست منبع — بدون افزودن یا حذف`,
           `- body: ترجمه کامل همه پاراگراف‌ها به همان ترتیب منبع؛ میان‌تیترهای منبع = بلوک type=subheading سر جای خودش`,
           `- اعداد، واحدها، نام اشخاص/شرکت‌ها/کشورها، تاریخ‌ها و نقل‌قول‌ها عیناً مطابق منبع`,
@@ -220,27 +372,50 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           `### اطلاعات ساختاری`,
           structuralInfo,
           `- لید: طبق «استاندارد لید» مسترپرامپت در فیلد lead بنویس — یک یا دو جمله (۳۰ تا ۶۰ واژه) شامل اصل خبر و اعداد مهم، بدون مقدمه‌چینی`,
+          `- تیتر (headline): تیتر سردبیری پتروتایمز است — عیناً کپی تیتر منبع یا ترجمه تحت‌الفظی آینه‌ای آن ممنوع است؛ همه اعداد، قیمت‌ها و نام‌های مهم تیتر منبع حفظ شود اما با واژه‌گزینی و ساخت متفاوت و مطابق «استاندارد تیتر» مسترپرامپت نوشته شود — نزدیک به تیتر منبع ولی نه عیناً همان`,
           `- دسته‌بندی: متناسب‌ترین دسته را برای رسانه تخصصی انرژی انتخاب کن (مثلاً: ${CATEGORY_SUGGESTIONS.join('، ')})`,
           ``,
           `## Schema خروجی الزامی`,
           JSON.stringify(NEWSROOM_SCHEMA),
         ].join('\n');
 
-  const result = await chatCompletion(
-    [
-      { role: 'system', content: prompt },
-      { role: 'user', content: userPayload },
-    ],
-    { jsonSchema: NEWSROOM_SCHEMA, articleId: nw.articleId ?? undefined },
-  );
-
-  const out = parseNewsroomJson(result.content);
+  // ── فراخوانی مدل با تحمل خروجی قطع‌شده: خطای پارس → تلاش مجدد با سقف توکن بالاتر ──
+  const notes: string[] = [];
+  const OUTPUT_TOKEN_CEILING = 16000;
+  let out: NewsroomAiOutput | null = null;
+  let outputTruncated = false;
+  let lastParseError: Error | null = null;
+  let effectiveMaxTokens = ai.maxTokens;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await chatCompletion(
+      [
+        { role: 'system', content: prompt },
+        { role: 'user', content: userPayload },
+      ],
+      { jsonSchema: NEWSROOM_SCHEMA, articleId: nw.articleId ?? undefined, maxTokens: effectiveMaxTokens },
+    );
+    try {
+      const parsed = parseNewsroomJson(result.content);
+      out = parsed.obj;
+      outputTruncated = parsed.repaired;
+      lastParseError = null;
+      break;
+    } catch (e) {
+      lastParseError = e as Error;
+      // خروجی ناقص/قطع‌شده — با سقف توکن بالاتر یک بار دیگر تلاش می‌کنیم
+      if (attempt < 2) effectiveMaxTokens = Math.min(effectiveMaxTokens * 2, OUTPUT_TOKEN_CEILING);
+    }
+  }
+  if (!out) {
+    throw new Error(`بازنویسی هوشمند پس از دو تلاش ناموفق ماند: ${lastParseError?.message ?? 'خطای ناشناخته'}`);
+  }
+  if (outputTruncated) notes.push('خروجی مدل به سقف توکن خورده بود و به‌صورت خودکار ترمیم شد — بدنه را بازبینی کنید');
 
   // در حالت ترجمه، خبر همان‌طور که هست منتشر می‌شود — فقط اگر مدل صریحاً insufficient_source برگرداند حفظ می‌شود
   const editorialStatus = mode === 'translate' && out.editorial_status !== 'insufficient_source' ? 'ready' : out.editorial_status;
 
   // نرمال‌سازی خروجی
-  const headline = String(out.headline ?? '').trim();
+  let headline = String(out.headline ?? '').trim();
   const rotitle = out.rotitle ? String(out.rotitle).trim() : '';
   const bodyText = serializeBody(out.body ?? []);
   const category = String(out.category ?? '').trim();
@@ -251,6 +426,15 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   const focusKeyword = String(out.focus_keyword ?? '').trim();
 
   if (!headline || !bodyText) throw new Error('خروجی مدل فاقد تیتر یا بدنه خبر است');
+
+  // ── سیاست تیتر (هر دو حالت فارسی/انگلیسی): تیتر نباید عین تیتر منبع باشد — نزدیک ولی متفاوت ──
+  if (headlineIsNearCopy(headline, nw.titleOriginal)) {
+    const fixed = await regenerateHeadline(headline, nw.titleOriginal, nw.articleId ?? undefined);
+    if (fixed && !headlineIsNearCopy(fixed, nw.titleOriginal)) {
+      headline = fixed;
+      notes.push('تیتر اولیه تقریباً عین تیتر منبع بود — طبق سیاست Close Translation تیتر بازآرایی شد');
+    }
+  }
 
   // لید — در صورت خالی بودن خروجی مدل: پاراگراف اول بدنه (بدون عبارت انتساب و نشانه‌های آغازین)
   const firstPara = bodyToPlain(bodyText).split(/\n{2,}/)[0] ?? '';
@@ -291,7 +475,6 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
         ? runQualityChecks(synthetic)
         : { passed: false, errors: [], score: Math.round((synthetic.quality_checks?.factual_accuracy ? 80 : 60)) };
 
-  const notes: string[] = [];
   if (mode === 'translate' && editorialStatus === 'ready') notes.push('حالت ترجمه دقیق — خبر انگلیسی بدون بازنویسی و بدون کم یا زیاد کردن ترجمه شد');
   if (editorialStatus !== 'ready') notes.push(out.editorial_reason || `وضعیت تحریریه: ${editorialStatus}`);
   if (editorialStatus === 'ready' && mode === 'rewrite' && !qa.passed && qa.errors.length) notes.push(...qa.errors);

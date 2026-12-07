@@ -77,7 +77,12 @@ export interface AiCallResult {
   totalTokens: number;
   costUsd: number;
   durationMs: number;
+  /** finish_reason از پاسخ مدل — «length» یعنی خروجی به سقف توکن خورد و قطع شده */
+  finishReason?: string;
 }
+
+/** خطای قطع‌شدن خروجی مدل به‌دلیل سقف max_tokens — قابل retry با ارتقای سقف توکن */
+export class TruncatedOutputError extends Error {}
 
 interface OpenRouterModelPricing {
   prompt?: string;
@@ -85,6 +90,8 @@ interface OpenRouterModelPricing {
 }
 
 async function callOnce(model: string, messages: ChatMessage[], settings: AiSettingsData, jsonSchema?: unknown, articleId?: number): Promise<AiCallResult> {
+  // سقف ایمن — از مقدار تنظیم‌شده پنل یا override صداکننده استفاده می‌شود
+  const EFFECTIVE_MAX_TOKENS = settings.maxTokens;
   const started = Date.now();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -118,7 +125,7 @@ async function callOnce(model: string, messages: ChatMessage[], settings: AiSett
     });
     const data = (await res.json().catch(() => null)) as
       | {
-          choices?: { message?: { content?: string } }[];
+          choices?: { message?: { content?: string }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
           error?: { message?: string };
         }
@@ -127,10 +134,16 @@ async function callOnce(model: string, messages: ChatMessage[], settings: AiSett
       err = data?.error?.message || `HTTP ${res.status}`;
       throw new Error(err);
     }
+    const finishReason = data.choices?.[0]?.finish_reason ?? '';
     const content = data.choices?.[0]?.message?.content ?? '';
     if (!content) {
       err = 'پاسخ خالی از مدل';
       throw new Error(err);
+    }
+    // خروجی به سقف توکن خورد و JSON وسط آرایه قطع شده — با خطای قابل retry اعلام می‌شود
+    if (finishReason === 'length') {
+      err = `output truncated by max_tokens limit (${EFFECTIVE_MAX_TOKENS})`;
+      throw new TruncatedOutputError('خروجی مدل به سقف توکن برخورد کرد و ناقص ماند');
     }
     const inputTokens = data.usage?.prompt_tokens ?? 0;
     const outputTokens = data.usage?.completion_tokens ?? 0;
@@ -144,6 +157,7 @@ async function callOnce(model: string, messages: ChatMessage[], settings: AiSett
       totalTokens,
       costUsd: 0, // در ادامه با قیمت‌گذاری مدل محاسبه می‌شود
       durationMs: Date.now() - started,
+      finishReason,
     };
   } catch (e) {
     err = err ?? (e as Error).message;
@@ -174,10 +188,18 @@ function estimateCost(model: string, pricing: OpenRouterModelPricing | undefined
   }
 }
 
-/** فراخوانی مدل اصلی با fallback و retry با Exponential Backoff */
+/** سقف ایمنی ارتقای توکن — تا این مقدار در صورت قطع خروجی خودکار بالا می‌رویم */
+const MAX_TOKEN_CEILING = 16000;
+
+/**
+ * فراخوانی مدل اصلی با fallback و retry با Exponential Backoff.
+ * - خطاهای موقت شبکه/نرخ → retry با backoff
+ * - قطع‌شدن خروجی به‌دلیل سقف توکن → ارتقای خودکار maxTokens (تا سقف ایمن) و تلاش مجدد
+ * - opts.maxTokens: سقف توکن صداکننده (حالت‌هایی که خروجی طولانی JSON دارند)
+ */
 export async function chatCompletion(
   messages: ChatMessage[],
-  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number } } = {},
+  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number }; maxTokens?: number } = {},
 ): Promise<AiCallResult> {
   const settings = await getAiSettings();
   if (!settings.apiKey) throw new Error('کلید OpenRouter تنظیم نشده است');
@@ -186,11 +208,13 @@ export async function chatCompletion(
 
   const models = [settings.modelId, settings.fallbackModelId].filter(Boolean);
   let lastError: Error | null = null;
+  let maxTokens = Math.min(Math.max(256, opts.maxTokens ?? settings.maxTokens), MAX_TOKEN_CEILING);
 
   for (const model of models) {
-    for (let attempt = 0; attempt <= settings.retries; attempt++) {
+    let attempt = 0;
+    while (attempt <= settings.retries) {
       try {
-        const result = await callOnce(model, messages, settings, opts.jsonSchema, opts.articleId);
+        const result = await callOnce(model, messages, { ...settings, maxTokens }, opts.jsonSchema, opts.articleId);
         // محاسبه هزینه تخمینی از قیمت‌گذاری OpenRouter
         const cost = await estimateFromCatalog(model, result.inputTokens, result.outputTokens);
         result.costUsd = cost;
@@ -211,10 +235,19 @@ export async function chatCompletion(
         return result;
       } catch (e) {
         lastError = e as Error;
+        // قطع خروجی → ارتقای سقف توکن و تلاش مجدد (بودجه retry معمولی را مصرف نمی‌کند)
+        if (e instanceof TruncatedOutputError) {
+          if (maxTokens < MAX_TOKEN_CEILING) {
+            maxTokens = Math.min(maxTokens * 2, MAX_TOKEN_CEILING);
+            continue;
+          }
+          break;
+        }
         const msg = lastError.message.toLowerCase();
         // خطاهای دائمی مدل → مدل بعدی؛ خطاهای موقت → retry با backoff
         if (msg.includes('rate limit') || msg.includes('timeout') || msg.includes('502') || msg.includes('503')) {
           await new Promise((r) => setTimeout(r, Math.min(2000 * Math.pow(2, attempt), 8000)));
+          attempt++;
           continue;
         }
         break;
