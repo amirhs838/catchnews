@@ -326,7 +326,53 @@ export function parseNewsroomJson(raw: string): ParsedNewsroomJson {
   const repairedText = repairTruncatedJson(tail) ?? repairTruncatedJson(text);
   const recovered = repairedText ? parseJsonLoose(repairedText) : null;
   if (recovered) return { obj: validateNewsroomOutput(recovered), repaired: true };
+  // ۳) ترمیم نوع دوم — خروجی‌های خرابِ میانه آرایه body: برش روی آخرین بلوک کامل
+  //    ("text": "..."} ) و بستن براکت‌ها؛ بدنه ممکن است ناقص شود اما خبر از دست نمی‌رود
+  const bodyCut = repairBodyArrayCut(tail) ?? repairBodyArrayCut(text);
+  const fromCut = bodyCut ? parseJsonLoose(bodyCut) : null;
+  if (fromCut) return { obj: validateNewsroomOutput(fromCut), repaired: true };
   throw new Error('خروجی مدل JSON معتبر نبود (احتمالاً ناقص یا قطع‌شده) — تلاش مجدد لازم است');
+}
+
+/**
+ * ترمیم نوع دوم: در خروجی‌هایی که در میانه آرایه body خراب/قطع شده‌اند (مثلاً
+ * گیومه escape‌نشده وسط متن)، تا آخرین بلوک کامل `"text": "..." }` برش می‌زنیم
+ * و براکت‌های باز را می‌بندیم؛ خروجی کوتاه‌تر اما معتبر و قابل پارس است.
+ */
+export function repairBodyArrayCut(text: string): string | null {
+  try {
+    const start = text.indexOf('{');
+    if (start < 0) return null;
+    const s = text.slice(start);
+    const bodyKey = s.indexOf('"body"');
+    if (bodyKey < 0) return null;
+    // همه بلوک‌های پایان‌یافته در آرایه بدنه — کاندیداهای برش
+    const blockEndRe = /"text"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}\s*,?/g;
+    const ends: number[] = [];
+    for (const m of s.matchAll(blockEndRe)) {
+      const idx = m.index ?? -1;
+      if (idx > bodyKey) ends.push(idx + m[0].length);
+    }
+    if (ends.length === 0) return null;
+    // از آخرین بلوک به عقب: اولین برشی که JSON معتبر می‌شود انتخاب می‌شود —
+    // بلوک‌های خرابِ میانه (مثل گیومه escape‌نشده) با این کار کنار گذاشته می‌شوند
+    for (let i = ends.length - 1; i >= 0; i--) {
+      const raw = s.slice(0, ends[i]).replace(/[\s,]+$/, '');
+      const openBraces = (raw.match(/\{/g) ?? []).length - (raw.match(/\}/g) ?? []).length;
+      const openBrackets = (raw.match(/\[/g) ?? []).length - (raw.match(/\]/g) ?? []).length;
+      if (openBraces < 0 || openBrackets < 0) continue;
+      const candidate = raw + ']'.repeat(openBrackets) + '}'.repeat(openBraces);
+      try {
+        JSON.parse(candidate);
+        return candidate;
+      } catch {
+        /* کاندیدای قبلی امتحان می‌شود */
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /** تبدیل هر مقدار (آرایه/رشته) به لیست تمیز */
@@ -459,7 +505,8 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           `### دستور اجرایی — حالت ترجمه دقیق (بازنویسی مطلقاً ممنوع)`,
           `متن بالا کاملاً انگلیسی است و طبق سیاست تحریریه پتروتایمز هیچ‌گاه بازنویسی نمی‌شود. بدون اینکه بازنویسی کنی و بدون اینکه چیزی کم یا اضافه کنی، فقط دقیق ترجمه کن — و هر جزء خبر فقط از جزء متناظر خودِ منبع ترجمه شود:`,
           `- headline: ترجمه وفادار و نزدیک به خودِ تیتر منبع (تیتر واقعی خبر در ابتدای متن منبع) — همه واژه‌های معنایی، اعداد، قیمت‌ها، نام اشخاص/شرکت‌ها/کشورها و معنای کامل تیتر حفظ شود و هیچ اطلاعاتی کم یا زیاد نشود؛ فقط جمله‌بندی به فارسی روان و طبیعی خبری برگردانده شود؛ فشرده‌سازی، حذف جزئیات، تغییر ساختار، تبدیل به سبک دونقطه‌ای (مثل «مطالعه آمریکا: ...») و بازنویسی آزاد تیتر مطلقاً ممنوع است — تیتر خروجی باید معادل فارسی همان تیتر منبع باشد، در همان ساختار و با همان اطلاعات`,
-          `- lead: فقط ترجمه خودِ لید منبع (پاراگراف نخست/لید واقعی خبر) — لید را از خودت نساز، از جای دیگر خبر نیاور و خلاصه‌سازی تازه نکن؛ همه اعداد، درصدها، قیمت‌ها، نام‌ها، سمت‌ها و داده‌های لید منبع عیناً و کامل حفظ شود و هیچ داده‌ای کم یا زیاد نشود؛ فارسی روان و طبیعی (نه خشک و رباتیک)، با همان ترتیب اطلاعات منبع`,
+          `- lead: فقط و فقط ترجمه خودِ لید منبع (اولین پاراگراف واقعی محتوای خبر) — حتی یک جمله از پاراگراف‌های بعدی هم به لید اضافه نشود؛ لید ترکیبی/چندپاراگرافی مطلقاً ممنوع؛ همه اعداد، درصدها، قیمت‌ها، نام‌ها، سمت‌ها و داده‌های همان پاراگراف عیناً و کامل حفظ شود و هیچ داده‌ای کم یا زیاد نشود؛ فارسی روان و طبیعی (نه خشک و رباتیک)، با همان ترتیب اطلاعات منبع`,
+          `- بلوک‌های خلاصه آماده منبع (مثل Takeaways یا هر خلاصه هوش مصنوعی ابتدای صفحه)، جدول‌های تیکر قیمت و عناصر رابط کاربری «خبر» نیستند — نه در lead و نه در body نیایند؛ ترجمه فقط از پاراگراف‌های واقعی محتوای خبر انجام شود و خروجی تکرار خلاصه ابتدای صفحه نباشد`,
           `- body: فقط ترجمه بدنه خودِ منبع — همه پاراگراف‌های واقعی محتوا به همان ترتیب منبع؛ پرش، حذف یا ادغام هر پاراگراف واقعی ممنوع؛ میان‌تیترهای منبع = بلوک type=subheading سر جای خودش`,
           `- محدوده بدنه: متن منبع ممکن است عناصر غیر خبری صفحه (منو، Full Story، Related News، Contact Us، نام نویسنده و تاریخ جدا، کپشن/اعتبار عکس، خطوط پایانی مثل Source:...) داشته باشد — این‌ها خبر نیستند و در خروجی نیایند (نه ترجمه و نه به همان انگلیسی)؛ بدنه فقط پاراگراف‌های واقعی خبر است`,
           `- ابتدای بدنه: عبارت انتساب استاندارد «به گزارش پترو تایمز به نقل از [نام منبع]،» کامل درج شود — بخش «به نقل از» حذف نشود`,
@@ -501,10 +548,29 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   let lastParseError: Error | null = null;
   let effectiveMaxTokens = ai.maxTokens;
   for (let attempt = 1; attempt <= 2; attempt++) {
+    // تلاش دوم با پیام اصلاحی — تکرار همان پیام‌ها همان خطا را تولید می‌کرد
+    const retryMessage =
+      attempt === 2 && lastParseError
+        ? [
+            {
+              role: 'user' as const,
+              content: [
+                `خروجی قبلی با خطای «${lastParseError.message}» قابل پارس نبود.`,
+                'یک بار دیگر فقط و فقط یک شیء JSON معتبر مطابق Schema برگردان:',
+                '- هیچ متن اضافه، Markdown یا توضیح بیرون از JSON نباشد؛',
+                '- هیچ کامای اضافه انتهایی و هیچ کامای جاافتاده بین اعضای آرایه نباشد؛',
+                '- گیومه‌های مستقیم داخل مقدار رشته‌ای باید escape شوند (\\\") یا به‌جای آن‌ها گیومه فارسی «...» استفاده شود؛',
+                '- خط جدید داخل رشته ممنوع است (از \\n استفاده کن)؛',
+                '- اگر خروجی قبلی ناقص بود، همین‌جا کامل و بدون حذف پاراگراف‌ها بنویس.',
+              ].join('\n'),
+            },
+          ]
+        : [];
     const result = await chatCompletion(
       [
         { role: 'system', content: prompt },
         { role: 'user', content: userPayload },
+        ...retryMessage,
       ],
       { jsonSchema: NEWSROOM_SCHEMA, articleId: nw.articleId ?? undefined, maxTokens: effectiveMaxTokens },
     );

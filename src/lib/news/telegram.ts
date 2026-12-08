@@ -298,8 +298,8 @@ export interface DigestEntry {
   evidence?: ProductMatch[];
 }
 
-/** یک بخش خبری داخل پیام گروهی */
-function digestEntryBlock(entry: DigestEntry, index: number): string {
+/** یک بخش خبری داخل پیام گروهی — export برای بازسازی پیام گروهی پس از تصمیم تحریریه */
+export function digestEntryBlock(entry: DigestEntry, index: number): string {
   const a = entry.article;
   const pub = a.publishedAtUtc ? new Date(a.publishedAtUtc) : null;
   const timeFa = pub ? `${formatJalaliDate(pub)} ${formatTehranTime(pub)}` : '—';

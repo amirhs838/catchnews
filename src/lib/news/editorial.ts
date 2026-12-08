@@ -12,17 +12,20 @@ import {
   answerCallbackQuery,
   buildArticleMessage,
   approveKeyboard,
+  digestEntryBlock,
   editMessageText,
   getConfiguredChats,
   getTelegramSettings,
   sendDocument,
   sendMessage,
+  type DigestEntry,
 } from './telegram';
 import { chatCompletion, getAiSettings, BudgetExceededError } from './openrouter';
 import { getActivePrompt } from './system-prompt';
 import { buildTxtFile, buildFileName, type EditorialJson } from './txt-builder';
 import { formatJalaliDate, formatTehranTime } from './time';
 import { SOURCE_BY_ID } from './sources';
+import type { ProductMatch } from './product-match';
 import type { ArticleDTO } from './types';
 
 export type DeliveryState =
@@ -127,11 +130,10 @@ async function rejectDelivery(ctx: CallbackContext): Promise<void> {
   }
 
   // به‌روزرسانی پیام خبر در همه چت‌هایی که هنوز پیام اصلی را دارند
+  // (سازگار با پیام‌های گروهی: دکمه‌های خبرهای تصمیم‌نگرفته حفظ می‌شود)
   const rows = await db.telegramDelivery.findMany({ where: { articleId: delivery.articleId, messageId: { not: null }, state: 'REJECTED' } });
   for (const row of rows) {
-    await Promise.resolve()
-      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n❌ <b>وضعیت: رد شده توسط تحریریه</b>'))
-      .catch(() => {});
+    await editMessageAfterDecision(row.chatId, row.messageId!, delivery.articleId, '\n\n❌ <b>وضعیت: رد شده توسط تحریریه</b>').catch(() => {});
   }
   await answerCallbackQuery(ctx.callbackId, 'خبر رد شد');
 }
@@ -188,11 +190,15 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
   }
 
   // به‌روزرسانی پیام خبر در همه چت‌ها
+  // (سازگار با پیام‌های گروهی: دکمه‌های خبرهای تصمیم‌نگرفته حفظ می‌شود)
   const rows = await db.telegramDelivery.findMany({ where: { articleId: delivery.articleId, messageId: { not: null }, state: 'APPROVED' } });
   for (const row of rows) {
-    await Promise.resolve()
-      .then(() => editMessageText(row.chatId, row.messageId!, buildArticleMessage(toDto(delivery.article), parseKw(row.keywords)) + '\n\n✅ <b>وضعیت: تأیید شد — در پنل تحریریه ثبت شد</b>\nبرای بازنویسی، متن کامل خبر را در پنل تحریریه ثبت کنید.'))
-      .catch(() => {});
+    await editMessageAfterDecision(
+      row.chatId,
+      row.messageId!,
+      delivery.articleId,
+      '\n\n✅ <b>وضعیت: تأیید شد — در پنل تحریریه ثبت شد</b>\nبرای بازنویسی، متن کامل خبر را در پنل تحریریه ثبت کنید.',
+    ).catch(() => {});
   }
   await answerCallbackQuery(ctx.callbackId, 'خبر تأیید و در پنل تحریریه ثبت شد');
 }
@@ -203,6 +209,90 @@ function parseKw(json: string): string[] {
   } catch {
     return [];
   }
+}
+
+// ─── به‌روزرسانی پیام پس از تصمیم — سازگار با پیام‌های گروهی قدیمی ──
+// پیام‌های گروهی سابق چند خبر را در یک پیام مشترک دارند (چند ردیف تحویل
+// با messageId یکسان). ویرایش با متن تک‌خبری + حذف کیبورد باعث می‌شد
+// دکمه‌های خبرهای دیگر همان پیام غیب شوند. این helper:
+// ۱) پیام تکی → رفتار قبلی (متن کامل خبر + وضعیت، بدون کیبورد)
+// ۲) پیام گروهی → بازسازی: بلوک خبر تصمیم‌گرفته با برچسب وضعیت +
+//    بلوک خبرهای تصمیم‌نگرفته با دکمه‌های خودشان (کیبورد حفظ می‌شود)
+
+const SIBLING_STATE_LABEL: Record<string, string> = {
+  APPROVED: '\n✅ <b>تأیید شده</b>',
+  REJECTED: '\n❌ <b>رد شده</b>',
+  AI_PROCESSING: '\n⏳ <b>در حال پردازش هوش مصنوعی</b>',
+  QUEUED_FOR_AI: '\n⏳ <b>در صف پردازش</b>',
+  FILE_GENERATED: '\n📄 <b>فایل نسخه نهایی تولید شد</b>',
+  DELIVERED: '\n✅ <b>پردازش تکمیل و فایل ارسال شد</b>',
+  EDITORIAL_HOLD: '\n⚠️ <b>نیازمند بررسی مجدد تحریریه</b>',
+  EDITORIAL_REVIEW: '\n⚠️ <b>نیازمند بررسی منبع</b>',
+  QUALITY_CHECK: '\n⚠️ <b>متوقف در کنترل کیفیت</b>',
+  FAILED: '\n⚠️ <b>خطا در پردازش</b>',
+};
+
+async function editMessageAfterDecision(
+  chatId: string,
+  messageId: number,
+  focusArticleId: number,
+  focusSuffix: string,
+): Promise<void> {
+  const rows = await db.telegramDelivery.findMany({
+    where: { chatId, messageId },
+    include: { article: true },
+    orderBy: { id: 'asc' },
+  });
+  if (rows.length === 0) return;
+
+  if (rows.length === 1) {
+    const d = rows[0];
+    await editMessageText(chatId, messageId, buildArticleMessage(toDto(d.article), parseKw(d.keywords)) + focusSuffix);
+    return;
+  }
+
+  // پیام گروهی چندخبری — بازسازی بلوک‌ها + کیبورد فقط برای خبرهای در انتظار تصمیم
+  const blocks: string[] = [];
+  const keyboard: { text: string; callback_data: string }[][] = [];
+  let pendingIndex = 0;
+  for (const d of rows) {
+    const entry: DigestEntry = {
+      deliveryId: d.id,
+      article: toDto(d.article),
+      keywords: parseKw(d.keywords),
+      evidence: safeParseEvidence(d.article.labelEvidence),
+    };
+    if (d.articleId === focusArticleId) {
+      blocks.push(digestEntryBlock(entry, pendingIndex++) + focusSuffix);
+    } else if (d.state === 'SENT_TO_TELEGRAM' || d.state === 'PENDING_REVIEW') {
+      blocks.push(digestEntryBlock(entry, pendingIndex++));
+      keyboard.push([
+        { text: `✅ قبول خبر ${toFaDigit(pendingIndex)}`, callback_data: `ed:${d.id}:a` },
+        { text: `❌ رد خبر ${toFaDigit(pendingIndex)}`, callback_data: `ed:${d.id}:r` },
+      ]);
+    } else {
+      blocks.push(digestEntryBlock(entry, pendingIndex++) + (SIBLING_STATE_LABEL[d.state] ?? ''));
+    }
+  }
+  const text = blocks.join('\n────────────\n');
+  if (keyboard.length > 0) {
+    await editMessageText(chatId, messageId, text, { replyMarkup: { inline_keyboard: keyboard } });
+  } else {
+    await editMessageText(chatId, messageId, text);
+  }
+}
+
+function safeParseEvidence(json: string | null): ProductMatch[] {
+  try {
+    const v = JSON.parse(json || '[]');
+    return Array.isArray(v) ? (v as ProductMatch[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function toFaDigit(n: number): string {
+  return String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 }
 
 /** ساخت DTO کامل مقاله از ردیف دیتابیس (ستون sourceName در Article نیست) */
@@ -307,14 +397,15 @@ async function runEditorialJobInner(jobId: number): Promise<void> {
   // همه ردیف‌های تحویل همین مقاله — در همه چت‌های مقصد
   const deliveries = await db.telegramDelivery.findMany({ where: { articleId: primary.articleId } });
 
-  /** به‌روزرسانی پیام خبر در همه چت‌ها با پسوند وضعیت — خطای هر چت به بقیه آسیب نمی‌زند */
+  /** به‌روزرسانی پیام خبر در همه چت‌ها با پسوند وضعیت — خطای هر چت به بقیه آسیب نمی‌زند
+   *  (سازگار با پیام‌های گروهی: بلوک خبرهای دیگر و دکمه‌هایشان حفظ می‌شود) */
   const editAll = (suffix: string): Promise<unknown> =>
     Promise.all(
       deliveries
         .filter((d) => d.messageId)
         .map((d) =>
           Promise.resolve()
-            .then(() => editMessageText(d.chatId, d.messageId!, buildArticleMessage(toDto(article), parseKw(d.keywords)) + suffix))
+            .then(() => editMessageAfterDecision(d.chatId, d.messageId!, article.id, suffix))
             .catch(() => {}),
         ),
     );

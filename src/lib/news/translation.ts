@@ -53,6 +53,15 @@ const CHROME_LINE_PATTERNS: RegExp[] = [
   /^.{0,60}\b(pictured on|photographed|photo shows|image shows)\b.{0,50}$/i,
   /^(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}$/i,
   /^\d{1,2}(st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}$/i,
+  // عناصر رابط کاربری رسانه‌های انگلیسی (بلومبرگ و مشابه) — خلاصه آماده، نوار ابزار و تیکر قیمت
+  /^(takeaways?( by .{0,40})?|summary|key points|what to know|the big picture|hide|listen|play|pause|save[ds]?|saved|translate|share|follow|print|reprint|add us on google|in this article|in this story|contents?|exclusive|opinion|analysis|editor's note|editorial standards|terms of use|privacy policy|ad choices|accessibility help|careers)\.?\s*$/i,
+  /^(contact us|provide news feedback or report an error|confidential tip\??|send a tip to our reporters|site feedback|take our survey|feedback)\s*[:：]?.{0,60}$/i,
+  /^read (more|also|more:)\s*[:：].{0,90}$/i,
+  /^(by|reported by|written by)\s+[A-Z][A-Za-z.'’\- ]{2,50}$/i,
+  /^\d{1,2}:\d{2}(\s*(am|pm))?$/i,
+  // خطوط تیکر قیمت: نماد/قیمت/درصد تغییر — فقط خطوط کوتاه عددی (خط بلند محتوایی هرگز حذف نمی‌شود)
+  /^-?\d{1,6}(?:\.\d+)?\s*%?$/,
+  /^[A-Z]{1,6}(?:\.[A-Z]{1,3})?\s+-?\d{1,6}(?:\.\d+)?\s+-?\d{1,6}(?:\.\d+)?\s*%?$/,
 ];
 
 /**

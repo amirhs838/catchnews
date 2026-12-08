@@ -7,7 +7,7 @@
 // - خبر تکراری هرگز دوباره ارسال نمی‌شود (unique constraint)
 // - مترادف‌ها عبارت کامل می‌مانند («نفت گاز» هرگز به «نفت» و «گاز» نمی‌شکند)
 // - پایش‌های Preset کالایی: برچسب محصول/گرید + شواهد + گیت تطبیق‌دهنده واژه‌نامه
-// - حالت ارسال single: صف ارسال تکی با فاصله ۵ ثانیه و رعایت Retry-After در 429
+// - حالت ارسال single: صف ارسال تکی با فاصله ۱ دقیقه و رعایت Retry-After در 429
 // ─────────────────────────────────────────────────────────────
 
 import { db } from '@/lib/db';
@@ -43,8 +43,9 @@ const ENGINE_LAG_COMPENSATION_MIN = 1440; // دقیقه — ۲۴ ساعت
 // ۲ یا ۳ خبر را با هم می‌فرستد تا تعداد پیام‌ها منفجر نشود
 const DIGEST_THRESHOLD = 6; // بیش از ۶ خبر در یک تیک → پیام گروهی
 const DIGEST_BATCH_SIZE = 3; // هر پیام گروهی حداکثر ۳ خبر
-// ارسال تکی با فاصله زمانی (دستور کاربر: تکی تکی با فاصله ۵ ثانیه)
-export const TELEGRAM_SEND_SPACING_MS = 5000;
+// ارسال تکی با فاصله زمانی (دستور ادمین — «خبرها با یک دقیقه فاصله ارسال شوند»):
+// هر خبر به همه چت‌های مقصد پشت‌سرهم می‌رود و خبر بعدی پس از ۶۰ ثانیه
+export const TELEGRAM_SEND_SPACING_MS = 60_000;
 
 interface SchedulerState {
   timer?: ReturnType<typeof setInterval>;
@@ -85,7 +86,7 @@ export function startMonitorScheduler(): void {
     state.drainTimer = setInterval(() => {
       void drainQueuedTelegram().catch(() => {});
     }, 1000);
-    console.log('[monitor-scheduler] telegram single-send queue drain started (spacing 5s)');
+    console.log('[monitor-scheduler] telegram single-send queue drain started (spacing 60s)');
   }
 }
 
@@ -167,8 +168,8 @@ async function pollTelegram(): Promise<void> {
 
 // ─── ارسال تکی تلگرام با فاصله زمانی (صف پایش‌های حالت single) ──
 
-/** تراز صف: هر فراخوانی حداکثر یک پیام؛ فاصله ۵ ثانیه بین پیام‌ها؛
- *  در 429 زمان Retry-After + وقفه افزایشی رعایت می‌شود. */
+/** تراز صف: هر فراخوانی یک خبر (همه نسخه‌های چت‌های همان مقاله)؛ فاصله ۱ دقیقه بین خبرها؛
+ *  در 429 زمان Retry-After + وقفه افزایشی رعایت می‌شود و بقیه نسخه‌ها در صف می‌مانند. */
 export async function drainQueuedTelegram(): Promise<void> {
   if (state.draining) return;
   const now = Date.now();
@@ -186,42 +187,52 @@ export async function drainQueuedTelegram(): Promise<void> {
     if (!row) return;
     const settings = await getTelegramSettings();
     if (!settings.botToken || !settings.chatId) return;
-    const article = await db.article.findUnique({ where: { id: row.articleId } });
-    if (!article) {
-      await db.telegramDelivery.delete({ where: { id: row.id } }).catch(() => {});
-      return;
-    }
-    // برچسب‌ها و شواهد تازه خوانده می‌شوند — اگر خبر در چند خانواده مطابق شده باشد
-    // همه برچسب‌های شناخته‌شده تا لحظه ارسال در یک پیام می‌آیند
-    const labels = safeParse<string[]>(row.keywords || '[]', []);
-    const evidence = safeParse<ProductMatch[]>(article.labelEvidence || '[]', []);
-    const dto = articleRowToDto(article);
-    try {
-      const msg = await sendMessage(
-        row.chatId,
-        buildArticleMessage(dto, labels, evidence),
-        { replyMarkup: approveKeyboard(row.id), threadId: row.threadId ?? settings.threadId, replyTo: null },
-      );
-      await db.telegramDelivery.update({
-        where: { id: row.id },
-        data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'در انتظار تصمیم تحریریه' },
-      });
-      state.consecutive429 = 0;
-      state.lastSendAt = Date.now();
-    } catch (e) {
-      if (e instanceof TelegramError && e.code === 429) {
-        // Retry-After تلگرام + وقفه افزایشی
-        const m = e.description.match(/retry after (\d+)/i);
-        const retryAfterSec = m ? Number(m[1]) : 5;
-        state.consecutive429++;
-        state.backoffUntil = Date.now() + (retryAfterSec + state.consecutive429 * 5) * 1000;
-        console.log(`[monitor-scheduler] telegram 429 — retry after ${retryAfterSec}s (backoff until ${new Date(state.backoffUntil).toISOString()})`);
-        return; // ردیف در صف می‌ماند و پس از وقفه دوباره تلاش می‌شود
+    // همه ردیف‌های در انتظار همین مقاله (نسخه‌های چت‌های مقصد) — یک خبر = یک نوبت ارسال؛
+    // همه نسخه‌های همان خبر پشت‌سرهم می‌روند و خبر بعدی پس از فاصله ۱ دقیقه‌ای ارسال می‌شود
+    const siblings = await db.telegramDelivery.findMany({
+      where: { state: 'QUEUED_FOR_TELEGRAM', articleId: row.articleId },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (siblings.length === 0) return;
+    let sentAny = false;
+    for (const sib of siblings) {
+      const article = await db.article.findUnique({ where: { id: sib.articleId } });
+      if (!article) {
+        await db.telegramDelivery.delete({ where: { id: sib.id } }).catch(() => {});
+        continue;
       }
-      const note = (e as Error).message.slice(0, 180);
-      await db.telegramDelivery.update({ where: { id: row.id }, data: { state: 'FAILED', statusNote: note } }).catch(() => {});
-      state.lastSendAt = Date.now();
+      // برچسب‌ها و شواهد تازه خوانده می‌شوند — اگر خبر در چند خانواده مطابق شده باشد
+      // همه برچسب‌های شناخته‌شده تا لحظه ارسال در یک پیام می‌آیند
+      const labels = safeParse<string[]>(sib.keywords || '[]', []);
+      const evidence = safeParse<ProductMatch[]>(article.labelEvidence || '[]', []);
+      const dto = articleRowToDto(article);
+      try {
+        const msg = await sendMessage(
+          sib.chatId,
+          buildArticleMessage(dto, labels, evidence),
+          { replyMarkup: approveKeyboard(sib.id), threadId: sib.threadId ?? settings.threadId, replyTo: null },
+        );
+        await db.telegramDelivery.update({
+          where: { id: sib.id },
+          data: { messageId: msg.message_id, state: 'PENDING_REVIEW', sentAt: new Date(), statusNote: 'در انتظار تصمیم تحریریه' },
+        });
+        state.consecutive429 = 0;
+        sentAny = true;
+      } catch (e) {
+        if (e instanceof TelegramError && e.code === 429) {
+          // Retry-After تلگرام + وقفه افزایشی — بقیه نسخه‌های همین خبر و خبر بعدی پس از وقفه تلاش می‌شوند
+          const m = e.description.match(/retry after (\d+)/i);
+          const retryAfterSec = m ? Number(m[1]) : 5;
+          state.consecutive429++;
+          state.backoffUntil = Date.now() + (retryAfterSec + state.consecutive429 * 5) * 1000;
+          console.log(`[monitor-scheduler] telegram 429 — retry after ${retryAfterSec}s (backoff until ${new Date(state.backoffUntil).toISOString()})`);
+          break;
+        }
+        const note = (e as Error).message.slice(0, 180);
+        await db.telegramDelivery.update({ where: { id: sib.id }, data: { state: 'FAILED', statusNote: note } }).catch(() => {});
+      }
     }
+    if (sentAny) state.lastSendAt = Date.now();
   } finally {
     state.draining = false;
   }
