@@ -219,28 +219,81 @@ export function NewsroomEditor({ id }: { id: number }) {
     load();
   }, [load]);
 
-  // ── ثبت متن کامل ──
+  // ── پر کردن قدم‌به‌قدم فیلدها از خروجی AI — مشترک بین «ثبت متن» و «بازنویسی مجدد» ──
+  const fillFromItem = useCallback(async (it: NewsroomItem, result?: { qualityScore?: number; notes?: string; mode?: string }) => {
+    const values: Record<string, string> = {
+      rotitle: it.rotitle ?? '',
+      headline: it.headline ?? '',
+      lead: it.lead ?? '',
+      body: it.body ?? '',
+      category: it.category ?? '',
+      tags: it.tags ?? '',
+      metaTitle: it.metaTitle ?? '',
+      metaDescription: it.metaDescription ?? '',
+      metaKeywords: it.metaKeywords ?? '',
+      slug: it.slug ?? '',
+      focusKeyword: it.focusKeyword ?? '',
+    };
+    // فیلدها دونه‌دونه پر می‌شوند (ترتیب: محتوا سپس سئو)
+    for (const f of FILL_ORDER) {
+      setFillState((s) => ({ ...s, [f.key]: 'filling' }));
+      await sleep(300);
+      setFields((prev) => ({ ...prev, [f.key]: values[f.key] ?? '' }));
+      setFillState((s) => ({ ...s, [f.key]: 'filled' }));
+    }
+    await sleep(600);
+    setFillState({});
+    setItem(it);
+    setTextDraft(it.fullText ?? '');
+    setDirty(false);
+    const score = result?.qualityScore;
+    const notes = result?.notes ?? '';
+    const mode = result?.mode ?? 'rewrite';
+    toast.success(mode === 'translate' ? 'ترجمه دقیق خبر انگلیسی کامل شد' : 'بازنویسی با هوش مصنوعی کامل شد', {
+      description:
+        mode === 'translate'
+          ? `ترجمه بدون بازنویسی و بدون کم یا زیاد کردن انجام شد${score !== undefined ? ` — امتیاز: ${faNum(score)}/۱۰۰` : ''}`
+          : score !== undefined
+            ? `امتیاز کنترل کیفیت: ${faNum(score)}/۱۰۰${notes ? ` — ${notes.slice(0, 90)}` : ''}`
+            : undefined,
+      duration: 6000,
+    });
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+  }, []);
+
+  // ── ثبت متن کامل (+ پردازش خودکار AI روی سرور — الزام ادمین) ──
+  // با withTranslate=true سرور بعد از ذخیره، خودکار ترجمه/بازنویسی را اجرا می‌کند؛
+  // با withTranslate=false فقط متن ذخیره می‌شود (بدون پردازش AI).
   const submitText = useCallback(
-    async (autoRewrite: boolean): Promise<boolean> => {
+    async (withTranslate: boolean): Promise<boolean> => {
       const text = textDraft.trim();
       if (text.length < 80) {
         toast.error('متن کامل خبر بسیار کوتاه است', { description: 'لینک خبر را باز کنید، کل متن را کپی و کامل اینجا بچسبانید.' });
         return false;
       }
       setSavingText(true);
+      if (withTranslate) {
+        setFillState({});
+        setShowFullText(false);
+        setRewriting(true); // نوار وضعیت «در حال ترجمه/بازنویسی» حین پردازش سرور
+      }
       try {
         const res = await fetch(`/api/newsroom/${id}/text`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fullText: text }),
+          body: JSON.stringify({ fullText: text, autoTranslate: withTranslate }),
         });
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || 'ثبت متن ناموفق بود');
-        setItem((prev) => (prev ? { ...prev, fullText: text, status: d.item?.status ?? 'text_submitted' } : prev));
-        toast.success('متن کامل خبر ثبت شد');
-        if (autoRewrite) {
-          await runRewrite();
-          return true;
+        if (withTranslate && d.rewritten && d.item) {
+          // خروجی ترجمه/بازنویسی آماده است — فیلدها قدم‌به‌قدم پر می‌شوند
+          await fillFromItem(d.item as NewsroomItem, d.result);
+        } else {
+          setItem((prev) => (prev ? { ...prev, fullText: text, status: d.item?.status ?? 'text_submitted' } : prev));
+          toast.success('متن کامل خبر ثبت شد');
+          if (withTranslate && d.warning) {
+            toast.warning('پردازش خودکار انجام نشد', { description: d.warning, duration: 8000 });
+          }
         }
         return true;
       } catch (e) {
@@ -248,9 +301,10 @@ export function NewsroomEditor({ id }: { id: number }) {
         return false;
       } finally {
         setSavingText(false);
+        setRewriting(false);
       }
     },
-    [id, textDraft],
+    [id, textDraft, fillFromItem],
   );
 
   // ── بازنویسی AI — پر شدن قدم‌به‌قدم فیلدها ──
@@ -263,54 +317,13 @@ export function NewsroomEditor({ id }: { id: number }) {
       const res = await fetch(`/api/newsroom/${id}/rewrite`, { method: 'POST' });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'بازنویسی ناموفق بود');
-
-      const it = d.item as NewsroomItem;
-      const values: Record<string, string> = {
-        rotitle: it.rotitle ?? '',
-        headline: it.headline ?? '',
-        lead: it.lead ?? '',
-        body: it.body ?? '',
-        category: it.category ?? '',
-        tags: it.tags ?? '',
-        metaTitle: it.metaTitle ?? '',
-        metaDescription: it.metaDescription ?? '',
-        metaKeywords: it.metaKeywords ?? '',
-        slug: it.slug ?? '',
-        focusKeyword: it.focusKeyword ?? '',
-      };
-
-      // فیلدها دونه‌دونه پر می‌شوند (ترتیب: محتوا سپس سئو)
-      for (const f of FILL_ORDER) {
-        setFillState((s) => ({ ...s, [f.key]: 'filling' }));
-        await sleep(300);
-        const v = values[f.key] ?? '';
-        setFields((prev) => ({ ...prev, [f.key]: v }));
-        setFillState((s) => ({ ...s, [f.key]: 'filled' }));
-      }
-      await sleep(600);
-      setFillState({});
-
-      setItem(it);
-      setDirty(false);
-      const score = d.result?.qualityScore as number | undefined;
-      const notes = (d.result?.notes as string | undefined) ?? '';
-      const mode = (d.result?.mode as string | undefined) ?? 'rewrite';
-      toast.success(mode === 'translate' ? 'ترجمه دقیق خبر انگلیسی کامل شد' : 'بازنویسی با هوش مصنوعی کامل شد', {
-        description:
-          mode === 'translate'
-            ? `ترجمه بدون بازنویسی و بدون کم یا زیاد کردن انجام شد${score !== undefined ? ` — امتیاز: ${faNum(score)}/۱۰۰` : ''}`
-            : score !== undefined
-              ? `امتیاز کنترل کیفیت: ${faNum(score)}/۱۰۰${notes ? ` — ${notes.slice(0, 90)}` : ''}`
-              : undefined,
-        duration: 6000,
-      });
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+      await fillFromItem(d.item as NewsroomItem, d.result);
     } catch (e) {
       toast.error((e as Error).message, { duration: 7000 });
     } finally {
       setRewriting(false);
     }
-  }, [id, rewriting]);
+  }, [id, rewriting, fillFromItem]);
 
   // ── ذخیره تغییرات ──
   const save = useCallback(async (): Promise<boolean> => {
@@ -473,8 +486,7 @@ export function NewsroomEditor({ id }: { id: number }) {
             <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/40 p-3 text-[12px] leading-6 text-muted-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>
-                روی «باز کردن خبر اصلی» بزنید، <b className="text-foreground">کل متن خبر را کپی کنید</b> و در فیلد زیر بچسبانید. هوش مصنوعی بر اساس همین متن کامل
-                طبق مسترپرامپت تحریریه بازنویسی می‌کند.
+                روی «باز کردن خبر اصلی» بزنید، <b className="text-foreground">کل متن خبر را کپی کنید</b> و در فیلد زیر بچسبانید؛ بعد از ذخیره، پردازش هوش مصنوعی به‌صورت خودکار اجرا می‌شود.
                 <b className="text-foreground"> اگر متن کاملاً انگلیسی باشد (بدون هیچ حرف فارسی)، بازنویسی انجام نمی‌شود و فقط ترجمه دقیق — بدون کم یا زیاد کردن — جایگزین می‌شود؛ تیتر و لید و بدنه همه ترجمه و سر جای خودشان قرار می‌گیرند.</b>
               </span>
             </div>
@@ -494,7 +506,7 @@ export function NewsroomEditor({ id }: { id: number }) {
                 </Button>
                 <Button size="sm" onClick={() => submitText(true)} disabled={savingText || !textDraft.trim()} className="gap-1.5">
                   {savingText ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  ذخیره متن و بازنویسی با هوش مصنوعی
+                  {englishMode ? 'ذخیره متن و ترجمه دقیق با هوش مصنوعی' : 'ذخیره متن و بازنویسی با هوش مصنوعی'}
                 </Button>
               </div>
             </div>
@@ -527,11 +539,11 @@ export function NewsroomEditor({ id }: { id: number }) {
             )}
             {showFullText && textDraft.trim() !== (item.fullText ?? '').trim() && (
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="text-[12px] text-amber-700">متن تغییر کرده است — برای به‌روزرسانی بازنویسی، ذخیره و دوباره بازنویسی کنید.</span>
+                <span className="text-[12px] text-amber-700">متن تغییر کرده است — بعد از ذخیره، پردازش هوش مصنوعی به‌صورت خودکار اجرا می‌شود.</span>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setTextDraft(item.fullText ?? '')}>بازگردانی</Button>
-                  <Button variant="outline" size="sm" onClick={() => submitText(false)} disabled={savingText}>
-                    {savingText ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} ذخیره متن
+                  <Button variant="outline" size="sm" onClick={() => submitText(true)} disabled={savingText || rewriting}>
+                    {savingText || rewriting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} ذخیره و پردازش مجدد
                   </Button>
                 </div>
               </div>

@@ -1,0 +1,87 @@
+// ─────────────────────────────────────────────────────────────
+// تست محلی خط لوله ترجمه خبر انگلیسی — متن واقعی Indian Oil (ETEnergyWorld)
+// اجرا: bun scripts/test-translation-pipeline.ts
+// بررسی: تشخیص زبان، پاک‌سازی عناصر غیر خبری صفحه، شمارش پاراگراف
+// ─────────────────────────────────────────────────────────────
+import { isPureEnglishSource, detectSourceLanguage, cleanEnglishSourceText } from '../src/lib/news/translation';
+
+const INDIAN_OIL_TEXT = `Indian Oil approves ₹16,649 crore investment in green ammonia, refining and petrochemical projects
+The four projects include a 5 lakh-tonne annual green ammonia plant in Tamil Nadu and capacity expansions at Paradip, Gujarat and Haldia refineries.
+ETEnergyWorld Desk
+ETEnergyWorld Desk
+ETEnergyWorld
+Published On Dec 05, 2026 at 07:36 PM IST
+Read by 6329 Professionals
+Google Preference icon
+Share Icon
+Bookmark
+Comment
+Indian Oil has also granted stage-I approval for a linear alkyl benzene (LAB) project with an annual capacity of 2.6 lakh tonnes at its Paradip refinery in Odisha.
+Indian Oil has also granted stage-I approval for a linear alkyl benzene (LAB) project with an annual capacity of 2.6 lakh tonnes at its Paradip refinery in Odisha.
+
+Indian Oil Corporation Ltd (IOC) on Saturday approved four projects with a combined estimated investment of ₹16,649 crore to expand its green ammonia, refining and petrochemical operations.
+The largest investment is a proposed green ammonia plant with an annual capacity of 5 lakh tonnes in Nagapattinam, Tamil Nadu, for which the board has granted stage-I approval at an estimated cost of ₹10,071 crore.
+The remaining three projects, with a combined estimated cost of ₹6,578 crore, will expand petrochemical and refining capabilities at the company's Paradip, Gujarat and Haldia facilities.
+
+Petrochemical capacity to expand at Paradip, Gujarat
+Indian Oil has also granted stage-I approval for a linear alkyl benzene (LAB) project with an annual capacity of 2.6 lakh tonnes at its Paradip refinery in Odisha.
+At the Gujarat refinery, the company plans to set up an aromatics recovery unit with an extraction capacity of 2.5 lakh tonnes of toluene and 28,000 tonnes of benzene annually.
+The board also approved investment in a second train for the sulphuric acid plant at Haldia refinery in West Bengal. The additional train will have a capacity of 375 tonnes per day.
+The company said the projects are aimed at improving value realisation through refining-petrochemical integration, promoting import substitution and advancing its green energy initiatives.`;
+
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: string) => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} — ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failed++;
+};
+
+// ۱) تشخیص زبان — متن باید کاملاً انگلیسی شناخته شود (شامل ₹ و اعداد لاتین)
+check('detectSourceLanguage = en', detectSourceLanguage(INDIAN_OIL_TEXT) === 'en');
+check('isPureEnglishSource = true', isPureEnglishSource(INDIAN_OIL_TEXT) === true);
+
+// ۲) پاک‌سازی عناصر غیر خبری صفحه
+const cleaned = cleanEnglishSourceText(INDIAN_OIL_TEXT);
+const chromeFragments = [
+  'ETEnergyWorld Desk',
+  'Published On Dec 05',
+  'Read by 6329 Professionals',
+  'Google Preference icon',
+  'Share Icon',
+  'Bookmark',
+  'Comment',
+];
+for (const frag of chromeFragments) {
+  check(`chrome removed: «${frag}»`, !cleaned.includes(frag));
+}
+
+// ۳) محتوای واقعی خبر باید دست‌نخورده باقی بماند
+const contentFragments = [
+  'Indian Oil approves ₹16,649 crore investment in green ammonia',
+  'The four projects include a 5 lakh-tonne annual green ammonia plant',
+  'Indian Oil Corporation Ltd (IOC) on Saturday approved four projects',
+  'Nagapattinam, Tamil Nadu',
+  '₹10,071 crore',
+  '₹6,578 crore',
+  'Petrochemical capacity to expand at Paradip, Gujarat',
+  'linear alkyl benzene (LAB) project',
+  '2.5 lakh tonnes of toluene and 28,000 tonnes of benzene',
+  '375 tonnes per day',
+  'refining-petrochemical integration',
+];
+for (const frag of contentFragments) {
+  check(`content kept: «${frag.slice(0, 50)}…»`, cleaned.includes(frag));
+}
+
+// ۴) شمارش پاراگراف (همان منطق هشدار newsroom)
+const srcParas = cleaned.split('\n').map((l) => l.trim()).filter(Boolean).length;
+console.log(`INFO — خطوط محتوایی پس از پاک‌سازی: ${srcParas} (انتظار بلوک بدنه: ${srcParas - 2})`);
+check('cleanup did not delete real content lines', srcParas >= 10);
+
+// ۵) متن فارسی نباید مسیر انگلیسی برود
+check('persian text → fa (not translate)', isPureEnglishSource('نفت خام امروز افزایش یافت') === false);
+
+// ۶) متن ترکیبی (یک حرف فارسی) → مسیر بازنویسی فارسی (سیاست ادمین)
+check('mixed text → rewrite path', isPureEnglishSource('Indian Oil approved ₹16,649 crore خبر') === false);
+
+console.log(failed === 0 ? '\nALL TESTS PASSED ✓' : `\n${failed} TEST(S) FAILED ✗`);
+process.exit(failed === 0 ? 0 : 1);
