@@ -4,7 +4,7 @@
 // بررسی: تشخیص زبان، پاک‌سازی عناصر غیر خبری صفحه، شمارش پاراگراف، گیت خروجی فارسی
 // ─────────────────────────────────────────────────────────────
 import { isPureEnglishSource, detectSourceLanguage, cleanEnglishSourceText } from '../src/lib/news/translation';
-import { newsroomOutputIsEnglish } from '../src/lib/news/newsroom';
+import { newsroomOutputIsEnglish, dedupeSourceLines } from '../src/lib/news/newsroom';
 
 const INDIAN_OIL_TEXT = `Indian Oil approves ₹16,649 crore investment in green ammonia, refining and petrochemical projects
 The four projects include a 5 lakh-tonne annual green ammonia plant in Tamil Nadu and capacity expansions at Paradip, Gujarat and Haldia refineries.
@@ -103,6 +103,12 @@ check('gate: persian output → accepted', newsroomOutputIsEnglish(
 ) === false);
 // خروجی خالی نباید گیت را فعال کند (مدیریت جداگانه دارد)
 check('gate: empty output → not triggered', newsroomOutputIsEnglish('', '', []) === false);
+
+// ۸) حذف خطوط تکراری پیست‌شده (dedupe مسیر دومرحله‌ای)
+const deduped = dedupeSourceLines('Line A\nLine A\n\nLine B\nLine A\n\n\nLine C');
+check('dedupe: exact dup lines removed, order kept', deduped === 'Line A\n\nLine B\n\nLine C');
+check('dedupe: distinct lines preserved', dedupeSourceLines('X\nY\nZ') === 'X\nY\nZ');
+check('dedupe: blank lines preserved', dedupeSourceLines('X\n\n\nY').includes('\n\n'));
 
 console.log(failed === 0 ? '\nALL TESTS PASSED ✓' : `\n${failed} TEST(S) FAILED ✗`);
 process.exit(failed === 0 ? 0 : 1);

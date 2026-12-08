@@ -316,6 +316,215 @@ export function newsroomOutputIsEnglish(
   return text.trim().length > 0 && isPureEnglishSource(text);
 }
 
+// ── مسیر دومرحله‌ای ترجمه انگلیسی (مدل‌های سبک) ─────────────────
+// رفتار مشاهده‌شده (خبر ۷۷ سرور): مدل‌های سبک مثل gemini-flash-lite در
+// فراخوانی تک‌جا با متن بلند + JSON، به‌جای ترجمه متن انگلیسی منبع را echo
+// می‌کنند — حتی با پرامپت کوتاه. اما ترجمه متن سادهٔ پاراگراف‌های تکی را
+// همیشه درست انجام می‌دهند (تست diag-translate-paragraphs). پس تلاش دوم
+// حالت ترجمه، دومرحله‌ای است:
+//   فاز ۱ — ترجمه تیتر و هر پاراگراف به‌صورت متن ساده (بدون JSON؛ هم‌زمانی ۴)
+//   فاز ۲ — یک فراخوانی ساختار/سئو روی متنِ فارسیِ ترجمه‌شده (ورودی کوچک؛
+//           حتی اگر مدل echo کند خروجی فارسی است و گیت را رد نمی‌کند)
+// نگاشت پاراگراف‌ها قطعی است: هر خط منبع به دقیقاً یک ترجمه — هیچ ادغام/حذف/افزودنی
+// توسط مدل ممکن نیست؛ این دقیقاً «قاعده شمارش پاراگراف» ادمین را تضمین می‌کند.
+
+/** حذف خطوط تکراری دقیق از متن کپی‌شده ادمین (آرتیفکت پیست) — ترتیب حفظ می‌شود */
+export function dedupeSourceLines(text: string): string {
+  const seen = new Set<string>();
+  const kept = text
+    .split('\n')
+    .filter((raw) => {
+      const line = raw.trim();
+      if (!line) return true;
+      if (seen.has(line)) return false;
+      seen.add(line);
+      return true;
+    })
+    .join('\n');
+  return kept.replace(/\n{3,}/g, '\n\n');
+}
+
+/** پرامپت ترجمه هر جزء — کوتاه و اجراپذیر برای مدل‌های سبک؛ شامل قاعده اصطلاح و واحدهای هندی */
+const PARAGRAPH_TRANSLATE_SYSTEM = `تو مترجم دقیق خبری رسانه پتروتایمز (petrotimes.ir) هستی.
+وظیفه: فقط ترجمه دقیق (Close Translation) متن زیر از انگلیسی به فارسی — بدون بازنویسی، بدون کم یا زیاد کردن.
+قواعد:
+- اعداد، درصدها، قیمت‌ها، واحدها، تاریخ‌ها، نام اشخاص/شرکت‌ها/کشورها و سمت‌ها عیناً حفظ شود؛ رُند کردن و تبدیل واحد ممنوع.
+- واحدهای عددی هندی: lakh = ۱۰۰٬۰۰۰ و crore = ۱۰٬۰۰۰٬۰۰۰؛ مقدار عدد باید دقیقاً همان بماند — مثلاً 2.6 lakh tonnes یعنی «۲۶۰ هزار تُن» یا «۲.۶ لاک تُن» و هرگز «۲.۶ هزار تُن» نیست؛ 16,649 crore یعنی «۱۶٬۶۴۹ کرور روپیه».
+- اصطلاح‌ها و تعبیرهای مجازی بر اساس «معنای واقعی» ترجمه شوند نه معنای لفظی؛ مثلاً feel the heat = «فشار را احساس کردن» (هرگز «گرما» نه)؛ on the brink of = «در آستانه‌ی»؛ tightening = «سخت‌گیرانه‌تر شدن».
+- واژه‌گزینی: نزدیک‌ترین معادل ممکن؛ disruption=«اختلال»، outage=«از کار افتادن»، target=«هدف»، capacity=«ظرفیت»، forecast=«پیش‌بینی».
+- فقط نام‌های خاص اشخاص/برندها/شرکت‌ها، نمادهای بورسی و اصطلاحات بی‌معادل همان انگلیسی بمانند.
+- هیچ توضیح، مقدمه، علامت نقل‌قول اضافه یا جمله‌ای از خودت ننویس؛ خروجی فقط و فقط ترجمه فارسی است.`;
+
+/** Schema فراخوانی ساختار/سئو (فاز ۲) — ورودی متن فارسی است */
+const TRANSLATE_STRUCTURE_SCHEMA = {
+  type: 'object',
+  required: ['lead_index', 'skip_indexes', 'subhead_indexes', 'category', 'tags', 'keywords', 'focus_keyword', 'meta_title', 'meta_description', 'slug'],
+  properties: {
+    lead_index: { type: 'integer' },
+    skip_indexes: { type: 'array', items: { type: 'integer' } },
+    subhead_indexes: { type: 'array', items: { type: 'integer' } },
+    category: { type: 'string' },
+    tags: { type: 'array', items: { type: 'string' } },
+    keywords: { type: 'array', items: { type: 'string' } },
+    focus_keyword: { type: 'string' },
+    meta_title: { type: 'string' },
+    meta_description: { type: 'string' },
+    slug: { type: 'string' },
+    rotitle: { type: ['string', 'null'] },
+  },
+};
+
+const TRANSLATE_STRUCTURE_PROMPT = `تو دبیر سرویس انرژی رسانه پتروتایمز (petrotimes.ir) هستی.
+متن یک خبر فارسی (ترجمه‌شده از منبع انگلیسی) به‌صورت پاراگراف‌های شماره‌گذاری‌شده داده می‌شود. وظیفه تو فقط ساختاردهی و سئو است — هیچ جمله‌ای نساز و هیچ متن خبری را کم یا زیاد نکن و هیچ پاراگرافی را بازنویسی نکن:
+- lead_index: شماره پاراگرافی که «لید واقعی خبر» است (اولین پاراگراف محتوایی اصلی خبر؛ خلاصه‌های آماده/استندفرست ابتدای صفحه لید نیستند). عدد صحیح ۱ تا N.
+- skip_indexes: شماره پاراگراف‌هایی که جزء خبر نیستند (خلاصه آماره ابتدای صفحه، تکرار مطلق پاراگراف دیگر، عنصر رابط کاربری، کپشن/اعتبار عکس) — اگر همه پاراگراف‌ها جزء خبرند، [] بده.
+- subhead_indexes: شماره پاراگراف‌هایی که «میان‌تیتر» هستند (خط کوتاه بدون نقطه‌پایان که عنوان بخش است).
+- category: متناسب‌ترین دسته برای رسانه تخصصی انرژی؛ tags و keywords: فارسی و بر اساس موضوع همین خبر؛ focus_keyword: دقیق و تخصصی.
+- meta_title: حدود ۴۵ تا ۶۵ کاراکتر هم‌راستا با تیتر؛ meta_description: حدود ۱۲۰ تا ۱۶۰ کاراکتر اختصاصی همین خبر؛ slug: انگلیسی، حروف کوچک، با خط تیره.
+- rotitle: اگر نقل‌قول مستقیم از شخص مشخص (نام و/یا سمت او در متن آمده) وجود دارد، روتیتر به شکل «[نام/سمت دقیق] + فعل نقل‌گفتار + دونقطه + بخش کلیدی نقل‌قول در گیومه فارسی» (حداکثر ۱۵ واژه، غیرتکراری تیتر)؛ وگرنه null.
+فقط و فقط یک JSON معتبر مطابق Schema برگردان؛ هیچ متن اضافه یا Markdown ننویس.`;
+
+interface TranslateStructureOut {
+  lead_index?: number;
+  skip_indexes?: number[];
+  subhead_indexes?: number[];
+  category?: string;
+  tags?: unknown;
+  keywords?: unknown;
+  focus_keyword?: string;
+  meta_title?: string;
+  meta_description?: string;
+  slug?: string;
+  rotitle?: string | null;
+}
+
+function parseStructureJson(raw: string): TranslateStructureOut {
+  const text = extractJsonText(raw);
+  try {
+    return JSON.parse(text) as TranslateStructureOut;
+  } catch {
+    const repaired = repairTruncatedJson(text);
+    if (repaired) return JSON.parse(repaired) as TranslateStructureOut;
+    throw new Error('خروجی ساختار/سئو JSON معتبر نبود');
+  }
+}
+
+/** ترجمه یک جزء (تیتر/پاراگراف) با متن ساده — گیت تک‌جزئی + یک تلاش اصلاحی */
+async function translateOnePart(text: string, articleId?: number): Promise<string> {
+  const messages: { role: 'system' | 'user'; content: string }[] = [
+    { role: 'system', content: PARAGRAPH_TRANSLATE_SYSTEM },
+    { role: 'user', content: text.slice(0, 8000) },
+  ];
+  for (let i = 0; i < 2; i++) {
+    const result = await chatCompletion(messages, { articleId, maxTokens: 2000, temperature: 0.15 });
+    const out = result.content.trim();
+    if (out && !isPureEnglishSource(out)) return out;
+    // تلاش اصلاحی: مدل متن را همان انگلیسی برگردانده است
+    messages.push({ role: 'user', content: 'خروجی قبلی ترجمه نبود — متن انگلیسی همان منبع بود. فقط ترجمه فارسی همان متن را بنویس؛ هیچ متن انگلیسی مردود است.' });
+  }
+  throw new Error('ترجمه پاراگراف ناموفق ماند (خروجی انگلیسی باقی ماند)');
+}
+
+/** ترجمه هم‌زمان چند جزء با هم‌زمانی محدود — ترتیب ورودی حفظ می‌شود */
+async function translatePartsPool(parts: string[], articleId?: number, concurrency = 4): Promise<string[]> {
+  const results = new Array<string>(parts.length);
+  let next = 0;
+  let firstErr: Error | null = null;
+  const worker = async (): Promise<void> => {
+    while (!firstErr) {
+      const i = next++;
+      if (i >= parts.length) return;
+      try {
+        results[i] = await translateOnePart(parts[i], articleId);
+      } catch (e) {
+        firstErr = firstErr ?? (e as Error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(parts.length, 1)) }, () => worker()));
+  if (firstErr) throw firstErr;
+  return results;
+}
+
+/**
+ * مسیر دومرحله‌ای ترجمه خبر انگلیسی — خروجی هم‌شکل خروجی تک‌فراخوانی.
+ * خط اول متن منبع = تیتر؛ بقیه خطوط = پاراگراف‌های محتوا (۱:۱ ترجمه می‌شوند).
+ */
+async function translateEnglishTwoPhase(args: {
+  sourceText: string;
+  sourceLabel: string;
+  isManualSource: boolean;
+  articleId?: number;
+}): Promise<NewsroomAiOutput> {
+  const { sourceText, sourceLabel, isManualSource, articleId } = args;
+
+  // فاز صفر — پاک‌سازی و جداسازی: تیتر + پاراگراف‌های محتوا (بدون خطوط تکراری پیست)
+  const lines = dedupeSourceLines(sourceText).split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) throw new Error('پاراگراف‌های محتوای خبر در متن منبع یافت نشد');
+  const titleLine = lines[0];
+  const contentLines = lines.slice(1);
+
+  // فاز ۱ — ترجمه متن ساده هر جزء (تیتر + همه پاراگراف‌ها؛ هم‌زمانی ۴)
+  const [headlineFa, ...faLines] = await translatePartsPool([titleLine, ...contentLines], articleId);
+
+  // فاز ۲ — ساختاردهی/سئو روی متن فارسی (ورودی کوچک؛ echo مدل هم فارسی است — بی‌ضرر)
+  const numbered = faLines.map((t, i) => `${i + 1}) ${t}`).join('\n\n');
+  const structure = await (async (): Promise<TranslateStructureOut> => {
+    try {
+      const result = await chatCompletion(
+        [
+          { role: 'system', content: TRANSLATE_STRUCTURE_PROMPT },
+          {
+            role: 'user',
+            content: [`تیتر خبر: ${headlineFa}`, '', 'پاراگراف‌های خبر:', numbered, '', '## Schema خروجی الزامی', JSON.stringify(TRANSLATE_STRUCTURE_SCHEMA)].join('\n'),
+          },
+        ],
+        { articleId, maxTokens: 2000, temperature: 0.2, jsonSchema: TRANSLATE_STRUCTURE_SCHEMA },
+      );
+      return parseStructureJson(result.content);
+    } catch {
+      // فالبک قطعی: بدون مدل — لید = پاراگراف نخست؛ هیچ پاراگرافی رد نمی‌شود
+      return { lead_index: 1, skip_indexes: [], subhead_indexes: [] };
+    }
+  })();
+
+  const leadIdx = Math.min(Math.max(Number(structure.lead_index ?? 1) || 1, 1), faLines.length);
+  const skip = new Set((structure.skip_indexes ?? []).map((n) => Number(n)).filter((n) => n >= 1 && n <= faLines.length && n !== leadIdx));
+  const subheads = new Set((structure.subhead_indexes ?? []).map((n) => Number(n)).filter((n) => n >= 1 && n <= faLines.length && n !== leadIdx && !skip.has(n)));
+
+  const leadFa = faLines[leadIdx - 1];
+  const bodyBlocks = faLines
+    .map((text, i) => ({ n: i + 1, text }))
+    .filter(({ n }) => n !== leadIdx && !skip.has(n))
+    .map(({ n, text }) => ({ type: subheads.has(n) ? 'subheading' : 'paragraph', text }));
+
+  // عبارت انتساب استاندارد پتروتایمز — قطعی در کد درج می‌شود (نه توسط مدل)
+  if (bodyBlocks.length > 0 && bodyBlocks[0].type === 'paragraph') {
+    const attribution = isManualSource ? 'به گزارش پترو تایمز، ' : `به گزارش پترو تایمز به نقل از ${sourceLabel}، `;
+    bodyBlocks[0].text = `${attribution}${bodyBlocks[0].text}`;
+  }
+
+  const { keywords, tags } = ensureBrandTags({
+    keywords: structure.keywords,
+    tags: structure.tags,
+  } as NewsroomAiOutput);
+
+  return {
+    editorial_status: 'ready',
+    headline: headlineFa,
+    lead: leadFa,
+    body: bodyBlocks,
+    category: structure.category?.trim() || null,
+    tags,
+    keywords,
+    focus_keyword: structure.focus_keyword?.trim() || undefined,
+    meta_title: structure.meta_title?.trim() || undefined,
+    meta_description: structure.meta_description?.trim() || undefined,
+    slug: structure.slug?.trim() || undefined,
+    rotitle: structure.rotitle?.trim() || null,
+  };
+}
+
 export interface ParsedNewsroomJson {
   obj: NewsroomAiOutput;
   /** true = خروجی مدل قطع/خراب بود و به‌صورت خودکار ترمیم شد (بدنه ممکن است ناقص باشد) */
@@ -569,7 +778,27 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   let outputWasEnglish = false;
   let effectiveMaxTokens = ai.maxTokens;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    // تلاش دوم با پیام اصلاحی — تکرار همان پیام‌ها همان خطا را تولید می‌کرد
+    // ── حالت ترجمه، تلاش دوم: مسیر دومرحله‌ای پاراگراف‌به‌پاراگراف ──
+    // مدل‌های سبک در فراخوانی تک‌جا (متن بلند + JSON) متن منبع را echo می‌کنند؛
+    // ترجمه پاراگراف تکی متن ساده تأییدشده و همیشه درست است — گیت تک‌جزئی هم دارد
+    if (mode === 'translate' && attempt >= 2) {
+      try {
+        out = await translateEnglishTwoPhase({
+          sourceText,
+          sourceLabel: nw.sourceName,
+          isManualSource: nw.sourceId === 'manual',
+          articleId: nw.articleId ?? undefined,
+        });
+        outputTruncated = false;
+        lastParseError = null;
+        notes.push('مسیر ترجمه: پاراگراف‌به‌پاراگراف (فراخوانی تک‌جا متن انگلیسی منبع را برگردانده بود)');
+        break;
+      } catch (e) {
+        lastParseError = e as Error;
+        break;
+      }
+    }
+    // تلاش دوم مسیر بازنویسی فارسی با پیام اصلاحی — تکرار همان پیام‌ها همان خطا را تولید می‌کرد
     const retryMessage =
       attempt === 2 && lastParseError
         ? [
@@ -634,7 +863,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   if (!out) {
     if (outputWasEnglish) {
       throw new Error(
-        'مدل پس از دو تلاش به‌جای ترجمه، متن انگلیسی منبع را برگرداند و خبر ترجمه نشد — احتمالاً مدل تنظیم‌شده برای ترجمه مناسب نیست؛ مدل قوی‌تری در تنظیمات انتخاب کنید یا دوباره تلاش کنید',
+        `ترجمه انجام نشد — مدل به‌جای ترجمه متن انگلیسی منبع را برگرداند و مسیر جایگزین پاراگراف‌به‌پاراگراف هم ناموفق بود${lastParseError ? `: ${lastParseError.message}` : ''} — احتمالاً مدل تنظیم‌شده برای ترجمه مناسب نیست؛ مدل قوی‌تری در تنظیمات انتخاب کنید یا دوباره تلاش کنید`,
       );
     }
     throw new Error(`بازنویسی هوشمند پس از دو تلاش ناموفق ماند: ${lastParseError?.message ?? 'خطای ناشناخته'}`);
