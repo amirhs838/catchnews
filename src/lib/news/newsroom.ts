@@ -409,6 +409,26 @@ function parseStructureJson(raw: string): TranslateStructureOut {
   }
 }
 
+/** بازکردن پوشش JSON احتمالی دور ترجمه (مثل {"translation": "..."}) — مورب و دفاعی */
+function unwrapJsonishTranslation(raw: string): string {
+  const t = raw.trim();
+  if (/^\{[\s\S]*\}$/.test(t)) {
+    try {
+      const obj = JSON.parse(t) as Record<string, unknown>;
+      for (const key of ['translation', 'fa', 'text', 'translate', 'persian', 'output']) {
+        const v = obj[key];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      for (const v of Object.values(obj)) {
+        if (typeof v === 'string' && v.trim()) return (v as string).trim();
+      }
+    } catch {
+      /* متن عادی است */
+    }
+  }
+  return t;
+}
+
 /** ترجمه یک جزء (تیتر/پاراگراف) با متن ساده — گیت تک‌جزئی + یک تلاش اصلاحی */
 async function translateOnePart(text: string, articleId?: number): Promise<string> {
   const messages: { role: 'system' | 'user'; content: string }[] = [
@@ -416,8 +436,9 @@ async function translateOnePart(text: string, articleId?: number): Promise<strin
     { role: 'user', content: text.slice(0, 8000) },
   ];
   for (let i = 0; i < 2; i++) {
-    const result = await chatCompletion(messages, { articleId, maxTokens: 2000, temperature: 0.15 });
-    const out = result.content.trim();
+    // plainText: response_format حذف می‌شود — ترجمه باید متن ساده باشد نه JSON
+    const result = await chatCompletion(messages, { articleId, maxTokens: 2000, temperature: 0.15, plainText: true });
+    const out = unwrapJsonishTranslation(result.content);
     if (out && !isPureEnglishSource(out)) return out;
     // تلاش اصلاحی: مدل متن را همان انگلیسی برگردانده است
     messages.push({ role: 'user', content: 'خروجی قبلی ترجمه نبود — متن انگلیسی همان منبع بود. فقط ترجمه فارسی همان متن را بنویس؛ هیچ متن انگلیسی مردود است.' });

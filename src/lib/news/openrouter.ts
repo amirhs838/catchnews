@@ -89,7 +89,7 @@ interface OpenRouterModelPricing {
   completion?: string;
 }
 
-async function callOnce(model: string, messages: ChatMessage[], settings: AiSettingsData, jsonSchema?: unknown, articleId?: number): Promise<AiCallResult> {
+async function callOnce(model: string, messages: ChatMessage[], settings: AiSettingsData, jsonSchema?: unknown, articleId?: number, plainText?: boolean): Promise<AiCallResult> {
   // سقف ایمن — از مقدار تنظیم‌شده پنل یا override صداکننده استفاده می‌شود
   const EFFECTIVE_MAX_TOKENS = settings.maxTokens;
   const started = Date.now();
@@ -108,7 +108,8 @@ async function callOnce(model: string, messages: ChatMessage[], settings: AiSett
       type: 'json_schema',
       json_schema: { name: 'petrotimes_editorial', strict: false, schema: jsonSchema },
     };
-  } else {
+  } else if (!plainText) {
+    // حالت پیش‌فرض صداکننده‌های JSON؛ ترجمه متن ساده (plainText) بدون response_format
     body.response_format = { type: 'json_object' };
   }
 
@@ -200,7 +201,7 @@ const MAX_TOKEN_CEILING = 16000;
  */
 export async function chatCompletion(
   messages: ChatMessage[],
-  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number }; maxTokens?: number; temperature?: number } = {},
+  opts: { jsonSchema?: unknown; articleId?: number; usage?: { inputTokens: number; outputTokens: number }; maxTokens?: number; temperature?: number; plainText?: boolean } = {},
 ): Promise<AiCallResult> {
   const settings = await getAiSettings();
   if (!settings.apiKey) throw new Error('کلید OpenRouter تنظیم نشده است');
@@ -221,6 +222,7 @@ export async function chatCompletion(
           { ...settings, maxTokens, temperature: opts.temperature ?? settings.temperature },
           opts.jsonSchema,
           opts.articleId,
+          opts.plainText,
         );
         // محاسبه هزینه تخمینی از قیمت‌گذاری OpenRouter
         const cost = await estimateFromCatalog(model, result.inputTokens, result.outputTokens);
