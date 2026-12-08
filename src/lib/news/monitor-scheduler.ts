@@ -315,6 +315,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
       matchMode: 'phrase',
       mode: 'quick',
       sources: safeParse<string[]>(m.sources, []),
+      anySite: m.anySite === true,
       autoTranslate: true,
       monitorId: m.id,
     };
@@ -330,6 +331,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
       matchMode: 'phrase',
       mode: 'quick',
       sources: safeParse<string[]>(m.sources, []),
+      anySite: m.anySite === true,
       autoTranslate: true,
       monitorId: m.id,
     };

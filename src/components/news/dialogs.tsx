@@ -225,6 +225,7 @@ interface MonitorItem {
   exclude: string;
   timeRange: string;
   intervalMin: number;
+  anySite: boolean;
   telegramSend: boolean;
   threadId: number | null;
   baselineDone: boolean;
@@ -248,6 +249,7 @@ interface MonitorFormState {
   exclude: string;
   timeRange: string;
   intervalStr: string;
+  anySite: boolean;
   telegramSend: boolean;
   threadId: string;
 }
@@ -261,6 +263,7 @@ const EMPTY_MONITOR_FORM: MonitorFormState = {
   exclude: '',
   timeRange: 'h24',
   intervalStr: '15',
+  anySite: false,
   telegramSend: true,
   threadId: '',
 };
@@ -276,6 +279,7 @@ function itemToForm(m: MonitorItem): MonitorFormState {
     exclude: m.exclude ?? '',
     timeRange: rangeOk ? m.timeRange : 'h24',
     intervalStr: String(m.intervalMin),
+    anySite: m.anySite === true,
     telegramSend: m.telegramSend,
     threadId: m.threadId != null ? String(m.threadId) : '',
   };
@@ -292,6 +296,7 @@ function formToPayload(f: MonitorFormState) {
     exclude: f.exclude,
     timeRange: f.timeRange,
     intervalMin: iv,
+    anySite: f.anySite,
     telegramSend: f.telegramSend,
     threadId: f.threadId.trim() === '' ? null : f.threadId.trim(),
   };
@@ -432,6 +437,16 @@ function MonitorFields({ value, onChange }: { value: MonitorFormState; onChange:
 
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2">
         <div className="space-y-0.5">
+          <Label htmlFor={id('anySite')} className="text-[12px]">جست‌وجو در تمام سایت‌ها</Label>
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            علاوه بر سایت‌های انتخاب‌شده، هر سایتی که موتور جست‌وجو پیدا کند هم بررسی و اخبارش ارسال می‌شود
+          </p>
+        </div>
+        <Switch id={id('anySite')} checked={value.anySite} onCheckedChange={(v) => onChange({ anySite: v })} aria-label="جست‌وجو در تمام سایت‌ها" />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2">
+        <div className="space-y-0.5">
           <Label htmlFor={id('tg')} className="text-[12px]">ارسال به تلگرام</Label>
           <p className="text-[11px] leading-4 text-muted-foreground">اخبار تازه پس از ثبت، به گروه مقصد ارسال می‌شود</p>
         </div>
@@ -555,6 +570,7 @@ function MonitorCard({ m, editing, onEdit, onCancelEdit, onSaved, onToggle, onRu
       {/* نشان‌ها */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge variant="outline" className="text-[10px]">هر {faNum(m.intervalMin)} دقیقه</Badge>
+        {m.anySite && <Badge variant="secondary" className="text-[10px]">تمام سایت‌ها</Badge>}
         {m.telegramSend && <Badge variant="secondary" className="text-[10px]">تلگرام</Badge>}
         {m.telegramSend && m.threadId != null && (
           <Badge variant="secondary" className="text-[10px]"><span dir="ltr">Thread {m.threadId}</span></Badge>

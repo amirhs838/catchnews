@@ -19,6 +19,7 @@ function serialize(m: {
   exclude: string;
   timeRange: string;
   sources: string;
+  anySite: boolean;
   intervalMin: number;
   telegramSend: boolean;
   threadId: number | null;
@@ -55,6 +56,7 @@ function serialize(m: {
         return [];
       }
     })(),
+    anySite: m.anySite === true,
     intervalMin: m.intervalMin,
     telegramSend: m.telegramSend,
     threadId: m.threadId,
@@ -116,6 +118,7 @@ export async function POST(req: NextRequest) {
         exclude: String(b.exclude ?? '').slice(0, 200),
         timeRange: String(b.timeRange ?? 'h24').slice(0, 20),
         sources: JSON.stringify(sources),
+        anySite: b.anySite === true,
         intervalMin,
         telegramSend: b.telegramSend !== false,
         threadId,
@@ -170,6 +173,7 @@ export async function PATCH(req: NextRequest) {
     if (b.exclude !== undefined) data.exclude = String(b.exclude).slice(0, 200);
     if (b.timeRange !== undefined) data.timeRange = String(b.timeRange).slice(0, 20);
     if (b.sources !== undefined && Array.isArray(b.sources)) data.sources = JSON.stringify((b.sources as unknown[]).slice(0, 30).map(String));
+    if (b.anySite !== undefined) data.anySite = !!b.anySite;
     if (b.threadId !== undefined) {
       const raw = b.threadId;
       if (raw === null || String(raw).trim() === '') {

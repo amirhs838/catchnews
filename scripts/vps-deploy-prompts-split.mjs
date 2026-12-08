@@ -1,6 +1,5 @@
-// دیپلوی ۳ فایل پرامپت (جداسازی فارسی/انگلیسی + بازگردانی مسیر فارسی)
-// فایل‌ها: translation.ts (پرامپت انگلیسی)، newsroom.ts (payload + دما)، system-prompt.ts (مستندسازی)
-// حالت‌ها: check (مقایسه + بررسی DB پروداکشن) | push (بکاپ + نوشتن + تأیید hash)
+// دیپلوی فایل‌های تغییر یافته به پروداکشن (فهرست از argv یا لیست پیش‌فرض)
+// usage: node scripts/vps-deploy-prompts-split.mjs check|push [file1 file2 ...]
 import { Client } from 'ssh2';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -9,11 +8,20 @@ const HOST = '84.234.31.161';
 const USER = 'debian';
 const PASS = process.env.VPS_PASS || 'xqPBDXSzEn4ImkLS';
 const BASE = '/home/debian/catchnews';
-const FILES = [
+const DEFAULT_FILES = [
   'src/lib/news/translation.ts',
   'src/lib/news/newsroom.ts',
   'src/lib/news/system-prompt.ts',
+  'src/app/api/newsroom/[id]/route.ts',
+  'prisma/schema.prisma',
+  'src/lib/news/types.ts',
+  'src/lib/news/query-builder.ts',
+  'src/lib/news/orchestrator.ts',
+  'src/lib/news/monitor-scheduler.ts',
+  'src/app/api/monitor/route.ts',
+  'src/components/news/dialogs.tsx',
 ];
+const FILES = process.argv.slice(3).length ? process.argv.slice(3) : DEFAULT_FILES;
 const MODE = process.argv[2] || 'check'; // check | push
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);

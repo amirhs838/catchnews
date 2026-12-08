@@ -130,6 +130,7 @@ model MonitoredKeyword {
   exclude       String    @default("")
   timeRange     String    @default("h24")
   sources       String    @default("[]") // JSON array of source ids
+  anySite       Boolean   @default(false) // اپشن جست‌وجوی وب‌واید: علاوه بر سایت‌های انتخابی، تمام سایت‌هایی که موتور جست‌وجو پیدا کند هم بررسی می‌شود
   intervalMin   Int       @default(15) // فاصله دستی انتخابی کاربر (۱..۱۴۴۰ دقیقه)
   telegramSend  Boolean   @default(true) // ارسال خودکار به تلگرام
   threadId      Int?      // Telegram Message Thread ID در صورت استفاده از Topics

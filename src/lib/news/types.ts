@@ -94,6 +94,8 @@ export interface SearchRequest {
   matchMode: 'phrase' | 'all' | 'any';
   mode: 'quick' | 'deep';
   sources: string[]; // source ids, empty = all enabled
+  /** اپشن «جست‌وجو در تمام سایت‌ها» — علاوه بر منابع انتخابی، کل وب جست‌وجو می‌شود */
+  anySite?: boolean;
   autoTranslate: boolean;
   monitorId?: number;
 }

@@ -119,7 +119,9 @@ export function buildQueriesForSource(source: SourceDef, req: SearchRequest, tra
   const queries: BuiltQuery[] = [];
   for (const chunk of chunks) {
     const expr = chunk.length > 1 ? `(${chunk.join(' OR ')})` : chunk[0];
-    const q = [`site:${source.domain}`, expr, excl].filter(Boolean).join(' ');
+    // domain='*' → جست‌وجوی وب‌واید (بدون عملگر site:) — اپشن «تمام سایت‌ها»
+    const siteOp = source.domain === '*' ? null : `site:${source.domain}`;
+    const q = [siteOp, expr, excl].filter(Boolean).join(' ');
     queries.push({ q, language: lang, keywords: langPhrases });
   }
   return queries;

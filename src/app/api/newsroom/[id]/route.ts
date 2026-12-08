@@ -50,6 +50,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (typeof v === 'string') data[f] = v.slice(0, MAX_LEN);
     }
 
+    // ── گارد ضد پاک‌شدن محتوا: تیتر/بدنهِ غیرخالیِ خبرِ بازنویسی‌شده را نمی‌شود با ذخیره خالی کرد ──
+    // (جلوگیری از خراب شدن خبر در اثر ذخیرهٔ تصادفی فرمِ خالی؛ خالی‌کردن عمدی = حذف خبر)
+    const headlineBlank = typeof data.headline === 'string' && data.headline.trim() === '' && (existing.headline ?? '').trim() !== '';
+    const bodyBlank = typeof data.body === 'string' && data.body.trim() === '' && (existing.body ?? '').trim() !== '';
+    if ((existing.status === 'rewritten' || existing.status === 'approved' || existing.status === 'published') && (headlineBlank || bodyBlank)) {
+      return NextResponse.json(
+        { error: headlineBlank ? 'ذخیرهٔ تیتر خالی مجاز نیست — تیتر جدید را وارد کنید یا برای حذف خبر از دکمه حذف استفاده کنید' : 'ذخیرهٔ بدنهٔ خالی مجاز نیست — برای حذف خبر از دکمه حذف استفاده کنید' },
+        { status: 400 },
+      );
+    }
+
     const item = await db.newsroomArticle.update({ where: { id: nid }, data });
     return NextResponse.json({ ok: true, item });
   } catch (e) {

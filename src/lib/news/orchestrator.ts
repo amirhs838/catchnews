@@ -23,6 +23,15 @@ import { SOURCE_LOGO } from './logos';
 
 const MAX_CONCURRENCY = 5; // پردازش موازی کنترل‌شده
 const REQUEST_TIMEOUT_MS = 15000;
+
+// ── اپشن «جست‌وجو در تمام سایت‌ها» (وب‌واید) ──
+// دو مسیر وب‌واید فارسی/انگلیسی که به منابع انتخابی پایش اضافه می‌شوند؛
+// domain='*' یعنی کوئری بدون عملگر site: ساخته می‌شود و دامنه/منبع واقعی
+// هر نتیجه از خود URL همان نتیجه استخراج می‌شود (در processRawItem).
+export const WEB_WIDE_SOURCES: SourceDef[] = [
+  { id: 'web-wide-fa', nameFa: 'تمام سایت‌ها (فارسی)', nameEn: 'All sites (FA)', domain: '*', altDomains: [], language: 'fa', category: 'general', allowedPaths: [], freeAccess: true },
+  { id: 'web-wide-en', nameFa: 'تمام سایت‌ها (انگلیسی)', nameEn: 'All sites (EN)', domain: '*', altDomains: [], language: 'en', category: 'general', allowedPaths: [], freeAccess: true },
+];
 const JOB_MAX_MS: Record<'quick' | 'deep', number> = { quick: 55000, deep: 150000 };
 const PAGES: Record<'quick' | 'deep', { news: number; general: number }> = {
   quick: { news: 1, general: 1 },
@@ -77,7 +86,9 @@ export async function startSearch(request: SearchRequest): Promise<{ jobId: stri
   const enabled = await getActiveSources();
   let selected = request.sources.length > 0 ? enabled.filter((s) => request.sources.includes(s.id)) : enabled;
   if (selected.length === 0) selected = enabled;
-  const request2: SearchRequest = { ...request, sources: selected.map((s) => s.id) };
+  // اپشن «تمام سایت‌ها»: دو مسیر وب‌واید به منابع job اضافه می‌شود (وضعیت/خلاصه هم می‌بینند)
+  const webWideIds = request.anySite === true ? WEB_WIDE_SOURCES.map((s) => s.id) : [];
+  const request2: SearchRequest = { ...request, sources: [...selected.map((s) => s.id), ...webWideIds] };
 
   const jobId = crypto.randomUUID();
   const job = createJob(jobId, request2);
@@ -122,7 +133,10 @@ async function runJob(job: RunningJob): Promise<void> {
   const req = job.request;
   const started = Date.now();
   // فهرست قطعی رسانه‌های این job — از خودِ request (که startSearch پر کرده) + رجیستری
+  // + مسیرهای وب‌واید در صورت فعال بودن اپشن «تمام سایت‌ها»
   const jobSources = (await getActiveSources()).filter((s) => req.sources.includes(s.id));
+  const webWide = req.anySite === true ? WEB_WIDE_SOURCES : [];
+  const allSources: SourceDef[] = [...jobSources, ...webWide];
   const range = resolveAbsoluteRange(req.timeRange, req.customStart, req.customEnd);
   // پارامتر time_range به SearXNG ارسال نمی‌شود؛ موتورهای خبری (bing news) با این پارامتر
   // خطای parsing می‌دهند. اعتبارسنجی بازه زمانی به‌صورت قطعی در Backend (isInRange) انجام می‌شود.
@@ -133,7 +147,7 @@ async function runJob(job: RunningJob): Promise<void> {
   publish(job, {
     type: 'init',
     jobId: job.id,
-    sources: jobSources.map((s) => ({
+    sources: allSources.map((s) => ({
       id: s.id,
       nameFa: s.nameFa,
       nameEn: s.nameEn,
@@ -209,7 +223,7 @@ async function runJob(job: RunningJob): Promise<void> {
 
   /** اعتبارسنجی کامل یک نتیجه خام → DTO یا رد */
   async function processRawItem(item: RawItem): Promise<boolean> {
-    const { source } = item;
+    let source = item.source;
 
     // ۱) اعتبارسنجی دامنه در Backend
     let host = '';
@@ -222,7 +236,16 @@ async function runJob(job: RunningJob): Promise<void> {
       reject(source.id, item.url, item.title, 'url نامعتبر');
       return false;
     }
-    if (!validateDomain(source, host, pathname)) {
+    // اپشن «تمام سایت‌ها» (domain='*'): بدون محدودیت دامنه — منبع واقعی هر نتیجه
+    // (نام، دامنه و id) از خود URL استخراج می‌شود تا اخبار هر سایت جدیدی هم پذیرفته شود
+    if (source.domain === '*') {
+      const realHost = host.toLowerCase().replace(/^www\./, '');
+      if (!realHost.includes('.') || realHost.length < 4) {
+        reject(source.id, item.url, item.title, 'دامنه نامعتبر');
+        return false;
+      }
+      source = { ...source, id: `web:${realHost}`, nameFa: realHost, nameEn: realHost, domain: realHost };
+    } else if (!validateDomain(source, host, pathname)) {
       reject(source.id, item.url, item.title, 'دامنه یا مسیر خارج از محدوده مجاز رسانه');
       return false;
     }
@@ -340,8 +363,8 @@ async function runJob(job: RunningJob): Promise<void> {
     job.results.push(dto);
     emitArticle(existingKey, dto);
 
-    // به‌روزرسانی وضعیت رسانه (زمان جدیدترین خبر)
-    const st = job.sourceStatuses.get(source.id);
+    // به‌روزرسانی وضعیت رسانه (زمان جدیدترین خبر) — برای مسیر وب‌واید با id مجازی منبع
+    const st = job.sourceStatuses.get(item.source.id);
     if (st) {
       st.validCount++;
       st.rawCount++;
@@ -564,9 +587,9 @@ async function runJob(job: RunningJob): Promise<void> {
     }
   }
 
-  // اجرای موازی کنترل‌شده
+  // اجرای موازی کنترل‌شده — منابع انتخابی + مسیرهای وب‌واید (اپشن «تمام سایت‌ها»)
   await Promise.all(
-    jobSources.filter((s) => req.sources.includes(s.id)).map((s) => limiter.run(() => searchSource(s))),
+    [...jobSources.filter((s) => req.sources.includes(s.id)), ...webWide].map((s) => limiter.run(() => searchSource(s))),
   );
 
   // ── ذخیره‌سازی در دیتابیس ──
