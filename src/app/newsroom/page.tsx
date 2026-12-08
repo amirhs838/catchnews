@@ -203,8 +203,13 @@ export default function NewsroomPage() {
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'ساخت خبر ناموفق بود');
-      toast.success(d.rewritten ? 'خبر ساخته و با هوش مصنوعی بازنویسی شد' : 'خبر ثبت شد', {
-        description: d.warning ?? (d.rewritten ? 'برای بازبینی نهایی ادامه ویرایش را بزنید' : 'بازنویسی خودکار انجام نشد — از صفحه ویرایش دوباره تلاش کنید'),
+      toast.success(d.rewritten ? 'خبر ساخته و با هوش مصنوعی بازنویسی شد' : d.processing ? 'خبر ثبت شد — پردازش هوش مصنوعی در پس‌زمینه اجرا می‌شود' : 'خبر ثبت شد', {
+        description: d.warning
+          ?? (d.rewritten
+            ? 'برای بازبینی نهایی ادامه ویرایش را بزنید'
+            : d.processing
+              ? 'نتیجه ترجمه/بازنویسی به‌صورت خودکار در صفحه ویرایش نمایش داده می‌شود'
+              : 'بازنویسی خودکار انجام نشد — از صفحه ویرایش دوباره تلاش کنید'),
       });
       setManualOpen(false);
       setMTitle('');

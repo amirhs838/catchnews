@@ -261,9 +261,86 @@ export function NewsroomEditor({ id }: { id: number }) {
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
   }, []);
 
-  // ── ثبت متن کامل (+ پردازش خودکار AI روی سرور — الزام ادمین) ──
-  // با withTranslate=true سرور بعد از ذخیره، خودکار ترجمه/بازنویسی را اجرا می‌کند؛
-  // با withTranslate=false فقط متن ذخیره می‌شود (بدون پردازش AI).
+  // ── Polling پس‌زمینه — پس از ذخیرهٔ فوری متن، نتیجه ترجمه/بازنویسی خودکار دریافت می‌شود ──
+  // ذخیره متن همیشه فوری موفق است؛ پردازش AI سرورِ پس‌زمینه است. هر ۵ ثانیه وضعیت خبر
+  // خوانده می‌شود: status=rewritten → فیلدها قدم‌به‌قدم پر می‌شوند؛ خطای پس‌زمینه در
+  // aiNotes → پیام خطا؛ سقف ۸ دقیقه → توقف polling با پیام راهنما.
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopBackgroundPoll = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => () => stopBackgroundPoll(), [stopBackgroundPoll]);
+
+  const startBackgroundPoll = useCallback(() => {
+    stopBackgroundPoll();
+    const startedAt = Date.now();
+    let lastNotes = '';
+    pollTimerRef.current = setInterval(async () => {
+      if (Date.now() - startedAt > 8 * 60 * 1000) {
+        stopBackgroundPoll();
+        setRewriting(false);
+        toast.warning('پردازش پس‌زمینه طولانی شده است', {
+          description: 'متن ذخیره شده است؛ اگر پردازش کامل نشده بود، با بازخوانی صفحه یا دکمه «شروع بازنویسی» نتیجه را بررسی کنید.',
+          duration: 8000,
+        });
+        return;
+      }
+      try {
+        const res = await fetch(`/api/newsroom/${id}`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.item) return;
+        const it = d.item as NewsroomItem;
+        const notes = it.aiNotes ?? '';
+        if (it.status === 'rewritten') {
+          stopBackgroundPoll();
+          setRewriting(false);
+          await fillFromItem(it, {
+            qualityScore: it.qualityScore ?? undefined,
+            notes,
+            mode: isPureEnglishSource(it.fullText ?? '') ? 'translate' : 'rewrite',
+          });
+          return;
+        }
+        if (notes !== lastNotes && notes.includes('پردازش پس‌زمینه ناموفق بود')) {
+          stopBackgroundPoll();
+          setRewriting(false);
+          setItem(it);
+          const errPart = notes.split('پردازش پس‌زمینه ناموفق بود:')[1]?.split('|')[0]?.trim();
+          toast.error('پردازش پس‌زمینه ناموفق بود — متن ذخیره شده است', {
+            description: errPart?.slice(0, 180) || 'از دکمه «شروع بازنویسی» دوباره تلاش کنید.',
+            duration: 10000,
+          });
+          return;
+        }
+        lastNotes = notes;
+      } catch {
+        // خطای شبکه موقت — تیک بعدی دوباره تلاش می‌کند
+      }
+    }, 5000);
+  }, [id, fillFromItem, stopBackgroundPoll]);
+
+  // اگر خبر در وضعیت «پردازش پس‌زمینه» است (ساخت دستی یا بازخوانی صفحه در میانه پردازش)،
+  // polling از همان لحظه ورود ادامه پیدا می‌کند تا نتیجه خودکار نمایش داده شود —
+  // اجرای ناموفق قبلی (نشانه + خطا) دوباره polling/toast نمی‌شود
+  useEffect(() => {
+    if (loading) return;
+    const notes = item?.aiNotes ?? '';
+    const inProgress =
+      item?.status === 'text_submitted' &&
+      notes.includes('در حال پردازش پس‌زمینه') &&
+      !notes.includes('پردازش پس‌زمینه ناموفق بود');
+    if (inProgress) {
+      setRewriting(true);
+      startBackgroundPoll();
+    }
+  }, [loading, item?.id, item?.status, item?.aiNotes, startBackgroundPoll]);
+
+  // ── ثبت متن کامل (+ پردازش خودکار AI در پس‌زمینه — الزام ادمین: ذخیره باید همیشه و سریع موفق شود) ──
+  // با withTranslate=true سرور بعد از ذخیرهٔ فوری، ترجمه/بازنویسی را در پس‌زمینه اجرا می‌کند؛
+  // نتیجه با polling خودکار همین‌جا نمایش داده می‌شود. با withTranslate=false فقط ذخیره می‌شود.
   const submitText = useCallback(
     async (withTranslate: boolean): Promise<boolean> => {
       const text = textDraft.trim();
@@ -275,7 +352,7 @@ export function NewsroomEditor({ id }: { id: number }) {
       if (withTranslate) {
         setFillState({});
         setShowFullText(false);
-        setRewriting(true); // نوار وضعیت «در حال ترجمه/بازنویسی» حین پردازش سرور
+        setRewriting(true); // نوار وضعیت «در حال ترجمه/بازنویسی» حین پردازش پس‌زمینه
       }
       try {
         const res = await fetch(`/api/newsroom/${id}/text`, {
@@ -285,11 +362,19 @@ export function NewsroomEditor({ id }: { id: number }) {
         });
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || 'ثبت متن ناموفق بود');
+        // ذخیرهٔ فوری متن همیشه انجام شده است — حالت‌های ممکن: تمام‌شده (rewritten) یا پس‌زمینه (processing)
+        setItem((prev) => (prev ? { ...prev, fullText: text, status: d.item?.status ?? (withTranslate ? 'text_submitted' : prev.status) } : prev));
         if (withTranslate && d.rewritten && d.item) {
-          // خروجی ترجمه/بازنویسی آماده است — فیلدها قدم‌به‌قدم پر می‌شوند
+          setRewriting(false);
           await fillFromItem(d.item as NewsroomItem, d.result);
+        } else if (withTranslate && d.processing) {
+          toast.success('متن کامل خبر ذخیره شد', {
+            description: 'ترجمه/بازنویسی در پس‌زمینه اجرا می‌شود و نتیجه به‌صورت خودکار همین‌جا نمایش داده می‌شود — می‌توانید این صفحه را باز نگه دارید.',
+            duration: 6000,
+          });
+          startBackgroundPoll();
         } else {
-          setItem((prev) => (prev ? { ...prev, fullText: text, status: d.item?.status ?? 'text_submitted' } : prev));
+          if (withTranslate) setRewriting(false);
           toast.success('متن کامل خبر ثبت شد');
           if (withTranslate && d.warning) {
             toast.warning('پردازش خودکار انجام نشد', { description: d.warning, duration: 8000 });
@@ -297,14 +382,14 @@ export function NewsroomEditor({ id }: { id: number }) {
         }
         return true;
       } catch (e) {
+        setRewriting(false);
         toast.error((e as Error).message);
         return false;
       } finally {
         setSavingText(false);
-        setRewriting(false);
       }
     },
-    [id, textDraft, fillFromItem],
+    [id, textDraft, fillFromItem, startBackgroundPoll],
   );
 
   // ── بازنویسی AI — پر شدن قدم‌به‌قدم فیلدها ──

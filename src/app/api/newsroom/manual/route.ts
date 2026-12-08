@@ -9,14 +9,57 @@ export const maxDuration = 300;
 
 // ─────────────────────────────────────────────────────────────
 // ساخت خبر دستی — POST /api/newsroom/manual
-// ادمین متن خام خبر را می‌نویسد/می‌چسباند؛ خبر در نیوزروم ثبت
-// می‌شود و بلافاصله هوش مصنوعی طبق مسترپرامپت آن را به‌صورت
-// خبر استاندارد (تیتر/لید/بدنه/سئو) بازنویسی و تکمیل می‌کند.
-// بدنه: { title?, url?, rawText, keyword? , autoRewrite? }
+// ادمین متن خام خبر را می‌نویسد/می‌چسباند؛ خبر فوراً در نیوزروم ثبت
+// می‌شود (ذخیره همیشه و سریع موفق است) و پردازش هوش مصنوعی به‌صورت
+// پس‌زمینه اجرا می‌شود: متن کاملاً انگلیسی → ترجمه دقیق (Close
+// Translation)؛ متن فارسی → بازنویسی مسترپرامپت.
+// بدنه: { title?, url?, rawText, keyword? , category?, autoRewrite? }
 // ─────────────────────────────────────────────────────────────
 
 const MANUAL_SOURCE_ID = 'manual';
 const MANUAL_SOURCE_NAME = 'خبر دستی تحریریه';
+
+/** قفل در-حافظه‌ای پردازش پس‌زمینه — مشترک با مسیر ثبت متن (/api/newsroom/[id]/text) */
+const g = globalThis as unknown as {
+  __petroNwBgProcessing?: Set<number>;
+  __petroNwBgRerun?: Set<number>;
+};
+const bgProcessing = (g.__petroNwBgProcessing ??= new Set<number>());
+const bgRerun = (g.__petroNwBgRerun ??= new Set<number>());
+
+/** اجرای پس‌زمینه پردازش AI — خطا در aiNotes ثبت می‌شود و خبر حذف نمی‌شود */
+function startBackgroundRewrite(nid: number): void {
+  if (bgProcessing.has(nid)) {
+    bgRerun.add(nid);
+    return;
+  }
+  bgProcessing.add(nid);
+  void (async () => {
+    try {
+      do {
+        bgRerun.delete(nid);
+        // نشانه «در حال پردازش» برای polling ویرایشگر — در پایان با نتیجه واقعی جایگزین می‌شود
+        await db.newsroomArticle
+          .update({ where: { id: nid }, data: { aiNotes: 'در حال پردازش پس‌زمینه…' } })
+          .catch(() => {});
+        try {
+          await rewriteNewsroomArticle(nid);
+        } catch (e) {
+          const msg = (e as Error).message || 'پردازش هوش مصنوعی ناموفق بود';
+          console.error(`[api/newsroom/manual] background rewrite failed for ${nid}`, msg);
+          const row = await db.newsroomArticle.findUnique({ where: { id: nid }, select: { aiNotes: true } });
+          const prev = (row?.aiNotes ?? '').trim();
+          const note = `پردازش پس‌زمینه ناموفق بود: ${msg}`.slice(0, 900);
+          await db.newsroomArticle
+            .update({ where: { id: nid }, data: { aiNotes: prev ? `${prev} | ${note}` : note } })
+            .catch(() => {});
+        }
+      } while (bgRerun.has(nid));
+    } finally {
+      bgProcessing.delete(nid);
+    }
+  })();
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,6 +87,7 @@ export async function POST(req: NextRequest) {
 
     const autoRewrite = b.autoRewrite !== false;
 
+    // ── ثبت فوری خبر — همیشه و سریع موفق می‌شود (پردازش AI بعداً در پس‌زمینه) ──
     const row = await db.newsroomArticle.create({
       data: {
         articleId: null, // خبر دستی به Article جست‌وجو پیوند ندارد
@@ -63,24 +107,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!autoRewrite) {
-      return NextResponse.json({ ok: true, id: row.id, rewritten: false });
-    }
+    if (autoRewrite) startBackgroundRewrite(row.id);
 
-    // بازنویسی فوری با هوش مصنوعی — در صورت خطا خبر همچنان ثبت شده است
-    try {
-      const result = await rewriteNewsroomArticle(row.id);
-      return NextResponse.json({ ok: true, id: row.id, rewritten: result.ok, qualityScore: result.qualityScore, notes: result.notes });
-    } catch (aiErr) {
-      const msg = (aiErr as Error).message || 'بازنویسی ناموفق بود';
-      console.error('[api/newsroom/manual] rewrite failed', aiErr);
-      return NextResponse.json({
-        ok: true,
-        id: row.id,
-        rewritten: false,
-        warning: `خبر ثبت شد اما بازنویسی خودکار انجام نشد: ${msg} — از صفحه ویرایش، دکمه بازنویسی را بزنید.`,
-      });
-    }
+    return NextResponse.json({ ok: true, id: row.id, rewritten: false, processing: autoRewrite });
   } catch (e) {
     console.error('[api/newsroom/manual] error', e);
     return NextResponse.json({ error: (e as Error).message || 'خطا در ساخت خبر دستی' }, { status: 500 });

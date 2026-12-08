@@ -3,8 +3,8 @@
 // اجرا: bun scripts/test-translation-pipeline.ts
 // بررسی: تشخیص زبان، پاک‌سازی عناصر غیر خبری صفحه، شمارش پاراگراف، گیت خروجی فارسی
 // ─────────────────────────────────────────────────────────────
-import { isPureEnglishSource, detectSourceLanguage, cleanEnglishSourceText } from '../src/lib/news/translation';
-import { newsroomOutputIsEnglish, dedupeSourceLines } from '../src/lib/news/newsroom';
+import { isPureEnglishSource, detectSourceLanguage, cleanEnglishSourceText, NEWSROOM_TRANSLATION_PROMPT } from '../src/lib/news/translation';
+import { newsroomOutputIsEnglish, dedupeSourceLines, headlineNumbersPreserved, headlineIsUntranslated } from '../src/lib/news/newsroom';
 
 const INDIAN_OIL_TEXT = `Indian Oil approves ₹16,649 crore investment in green ammonia, refining and petrochemical projects
 The four projects include a 5 lakh-tonne annual green ammonia plant in Tamil Nadu and capacity expansions at Paradip, Gujarat and Haldia refineries.
@@ -109,6 +109,48 @@ const deduped = dedupeSourceLines('Line A\nLine A\n\nLine B\nLine A\n\n\nLine C'
 check('dedupe: exact dup lines removed, order kept', deduped === 'Line A\n\nLine B\n\nLine C');
 check('dedupe: distinct lines preserved', dedupeSourceLines('X\nY\nZ') === 'X\nY\nZ');
 check('dedupe: blank lines preserved', dedupeSourceLines('X\n\n\nY').includes('\n\n'));
+
+// ۹) عناصر بی‌ربط جدید صفحات خبری — جعبه‌های مرتبط/ترند و نوارهای سایت حذف می‌شوند
+const withBoxes = `Trending Now
+Most Read
+Also Read: Oil prices steady amid demand concerns
+Don't Miss: OPEC+ meets this week
+More From ETEnergyWorld
+Sponsored Content
+All rights reserved
+Follow us on Twitter
+Indian Oil Corporation Ltd (IOC) on Saturday approved four projects.`;
+const cleanedBoxes = cleanEnglishSourceText(withBoxes);
+for (const frag of ['Trending Now', 'Most Read', 'Also Read:', "Don't Miss:", 'More From', 'Sponsored Content', 'All rights reserved', 'Follow us on']) {
+  check(`irrelevant box removed: «${frag}»`, !cleanedBoxes.includes(frag));
+}
+check('irrelevant cleanup keeps real content', cleanedBoxes.includes('Indian Oil Corporation Ltd (IOC) on Saturday approved four projects.'));
+
+// ۱۰) گیت تیتر — تیتر باید ترجمه شود و همه اعداد تیتر منبع را داشته باشد
+check('headline gate: English headline untranslated → detected', headlineIsUntranslated('Indian Oil approves ₹16,649 crore investment') === true);
+check('headline gate: Persian headline → OK', headlineIsUntranslated('Indian Oil سرمایه‌گذاری ۱۶٬۶۴۹ کرور روپیه را تصویب کرد') === false);
+check('headline gate: empty → not triggered', headlineIsUntranslated('') === false);
+
+const SRC_TITLE = 'Indian Oil approves ₹16,649 crore investment in 5 lakh-tonne green ammonia plant';
+check('headline numbers: faithful Persian headline → preserved', headlineNumbersPreserved(SRC_TITLE, 'Indian Oil سرمایه‌گذاری ۱۶٬۶۴۹ کرور روپیه در کارخانه آمونیاک سبز ۵ لاک تُنی را تصویب کرد') === true);
+check('headline numbers: Persian digits with dot decimal → preserved', headlineNumbersPreserved(SRC_TITLE, 'Indian Oil سرمایه‌گذاری 16,649 کرور روپیه در کارخانه 2.6 لاک تُنی را تصویب کرد') === false); // 5 نیست → مردود
+check('headline numbers: compressed headline (number dropped) → flagged', headlineNumbersPreserved(SRC_TITLE, 'Indian Oil سرمایه‌گذاری در آمونیاک سبز را تصویب کرد') === false);
+check('headline numbers: Arabic decimal separator ٫ → accepted', headlineNumbersPreserved('capacity of 2.6 lakh tonnes', 'ظرفیت ۲٫۶ لاک تُن') === true);
+check('headline numbers: no numbers in source → always ok', headlineNumbersPreserved('Rivals feel the heat', 'رقبا فشار را احساس می‌کنند') === true);
+
+// ۱۱) باندل قواعد جدید پرامپت ترجمه — همه الزام‌های ادمین باید داخل پرامپت باشد
+const promptRules: [string, string[]][] = [
+  ['headline exact rule', ['## تیتر — معادل فارسی دقیق خودِ تیتر منبع', 'خلاصه‌سازی، فشرده‌سازی، حذف جزئیات و گسترش مطلقاً ممنوع', 'feel the heat', 'هرگز «گرما» نه']],
+  ['proper-noun Latin rule', ['## نام‌های خاص — همیشه همان شکل اصلی (لاتین)، هرگز آوانگاری فارسی', 'Indian Oil هرگز «ایندین اویل» نمی‌شود', 'Reliance هرگز «رلاینس» نمی‌شود']],
+  ['units rule', ['## واحدهای اندازه‌گیری — عدد و واحد دقیق، به شکل صحیح فارسی', 'bbl/d و bpd = «بشکه در روز»', '₹16,649 crore = «۱۶٬۶۴۹ کرور روپیه»', 'crore = «کرور»', 'lakh = «لاک»']],
+  ['irrelevant content rule', ['## محتوای بی‌ربط — تشخیص بده و حذف کن', 'بخشی از خبر است و باید ترجمه شود']],
+  ['idiom rule', ['## اصطلاحات و تعبیرهای مجازی — معنای واقعی، نه معنای لفظی', 'فشار را احساس کردن']],
+];
+for (const [name, phrases] of promptRules) {
+  for (const p of phrases) {
+    check(`prompt bundle [${name}]: «${p.slice(0, 44)}…»`, NEWSROOM_TRANSLATION_PROMPT.includes(p));
+  }
+}
 
 console.log(failed === 0 ? '\nALL TESTS PASSED ✓' : `\n${failed} TEST(S) FAILED ✗`);
 process.exit(failed === 0 ? 0 : 1);
