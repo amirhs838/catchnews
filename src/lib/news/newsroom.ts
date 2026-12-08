@@ -300,6 +300,22 @@ function validateNewsroomOutput(obj: NewsroomAiOutput): NewsroomAiOutput {
   return obj;
 }
 
+/**
+ * گیت قطعی زبان خروجی (حالت ترجمه): آیا خروجی مدل همچنان «کاملاً انگلیسی» است؟
+ * برخی مدل‌های سبک (مثل gemini-flash-lite) به‌جای ترجمه، متن انگلیسی منبع را
+ * عیناً یا فشرده‌شده در فیلدها برمی‌گردانند — این خروجی مردود است چون
+ * «ترجمه‌ای انجام نشده» و خبر انگلیسی به پنل می‌رود (رفتار مشاهده‌شده در خبر ۷۷).
+ * (برای تست نیز استفاده می‌شود)
+ */
+export function newsroomOutputIsEnglish(
+  headline: string,
+  lead: string | null | undefined,
+  body: { type?: string; text?: string }[] | undefined,
+): boolean {
+  const text = [headline ?? '', lead ?? '', serializeBody(body ?? [])].join('\n');
+  return text.trim().length > 0 && isPureEnglishSource(text);
+}
+
 export interface ParsedNewsroomJson {
   obj: NewsroomAiOutput;
   /** true = خروجی مدل قطع/خراب بود و به‌صورت خودکار ترمیم شد (بدنه ممکن است ناقص باشد) */
@@ -513,6 +529,9 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
           `- اعداد، واحدها، نام اشخاص/شرکت‌ها/کشورها، تاریخ‌ها و نقل‌قول‌ها عیناً مطابق منبع — رُند کردن، تبدیل واحد و تغییر رقم مطلقاً ممنوع`,
           `- واژه‌گزینی: هر واژه تا نزدیک‌ترین معادل ممکن به منبع ترجمه شود؛ تعویض مفهوم، تعمیم یا خاص‌سازی ممنوع؛ فقط نام‌های خاص/برندها/نمادهای بورسی/اصطلاحات بی‌معادل همان انگلیسی بماند`,
           `- هیچ جمله پیوندی، توضیح یا جمع‌بندی از خودت اضافه نکن؛ اگر جمله‌ای در منبع نیست، در ترجمه هم نیست`,
+          ``,
+          `### یادآوری نهایی — پیش از نوشتن JSON (بازگرداندن متن انگلیسی = خروجی مردود)`,
+          `تمام فیلدهای خروجی (headline، lead، همه بلوک‌های body، rotitle) فقط و فقط فارسی هستند؛ بازگرداندن متن انگلیسی منبع به هر شکلی (عیناً، فشرده یا بازآرایی‌شده) در هر فیلدی مردود است و ترجمه محسوب نمی‌شود؛ فقط نام‌های خاص اشخاص/برندها/شرکت‌ها، نمادهای بورسی و اصطلاحات بی‌معادل همان انگلیسی می‌مانند.`,
           categoryLine,
           rotitrLine,
           `- tags/keywords/meta_title/meta_description/focus_keyword/slug: از محتوای همین خبرِ ترجمه‌شده بساز`,
@@ -547,6 +566,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
   let out: NewsroomAiOutput | null = null;
   let outputTruncated = false;
   let lastParseError: Error | null = null;
+  let outputWasEnglish = false;
   let effectiveMaxTokens = ai.maxTokens;
   for (let attempt = 1; attempt <= 2; attempt++) {
     // تلاش دوم با پیام اصلاحی — تکرار همان پیام‌ها همان خطا را تولید می‌کرد
@@ -555,7 +575,17 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
         ? [
             {
               role: 'user' as const,
-              content: [
+              content: (outputWasEnglish
+                ? [
+                    'خروجی قبلی مردود بود: به‌جای ترجمه، متن انگلیسی منبع را عیناً یا فشرده‌شده در فیلدها برگرداندی.',
+                    'این نقض مستقیم دستور ادمین است؛ وظیفه تو «ترجمه به فارسی» است:',
+                    '- تمام فیلدها (headline، lead، همه بلوک‌های body، rotitle) باید فقط فارسی باشند؛',
+                    '- حتی یک بلوک انگلیسی هم مردود است (به‌جز نام‌های خاص اشخاص/برندها/شرکت‌ها و نمادهای بورسی)؛',
+                    '- بازگرداندن متن انگلیسی منبع به هر شکلی (عیناً، فشرده یا بازآرایی‌شده) ترجمه محسوب نمی‌شود؛',
+                    '- هر پاراگراف منبع به یک بلوک فارسی، به همان ترتیب — هیچ پاراگرافی کم یا زیاد نشود.',
+                    'یک بار دیگر فقط و فقط یک شیء JSON معتبر مطابق Schema برگردان — این بار تماماً فارسی.',
+                  ]
+                : [
                 `خروجی قبلی با خطای «${lastParseError.message}» قابل پارس نبود.`,
                 'یک بار دیگر فقط و فقط یک شیء JSON معتبر مطابق Schema برگردان:',
                 '- هیچ متن اضافه، Markdown یا توضیح بیرون از JSON نباشد؛',
@@ -563,7 +593,7 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
                 '- گیومه‌های مستقیم داخل مقدار رشته‌ای باید escape شوند (\\\") یا به‌جای آن‌ها گیومه فارسی «...» استفاده شود؛',
                 '- خط جدید داخل رشته ممنوع است (از \\n استفاده کن)؛',
                 '- اگر خروجی قبلی ناقص بود، همین‌جا کامل و بدون حذف پاراگراف‌ها بنویس.',
-              ].join('\n'),
+              ]).join('\n'),
             },
           ]
         : [];
@@ -584,6 +614,13 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     );
     try {
       const parsed = parseNewsroomJson(result.content);
+      // ── گیت قطعی زبان خروجی (فقط حالت ترجمه) ──
+      // خروجی کاملاً انگلیسی یعنی مدل متن منبع را به‌جای ترجمه برگردانده —
+      // این خروجی هرگز نباید در پنل ثبت شود؛ مردود و تلاش مجدد با پیام اصلاحی.
+      if (mode === 'translate' && newsroomOutputIsEnglish(parsed.obj.headline ?? '', parsed.obj.lead, parsed.obj.body)) {
+        outputWasEnglish = true;
+        throw new Error('خروجی مدل فارسی نبود — متن انگلیسی منبع بازگردانده شد و ترجمه‌ای انجام نشد');
+      }
       out = parsed.obj;
       outputTruncated = parsed.repaired;
       lastParseError = null;
@@ -595,6 +632,11 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
     }
   }
   if (!out) {
+    if (outputWasEnglish) {
+      throw new Error(
+        'مدل پس از دو تلاش به‌جای ترجمه، متن انگلیسی منبع را برگرداند و خبر ترجمه نشد — احتمالاً مدل تنظیم‌شده برای ترجمه مناسب نیست؛ مدل قوی‌تری در تنظیمات انتخاب کنید یا دوباره تلاش کنید',
+      );
+    }
     throw new Error(`بازنویسی هوشمند پس از دو تلاش ناموفق ماند: ${lastParseError?.message ?? 'خطای ناشناخته'}`);
   }
   if (outputTruncated) notes.push('خروجی مدل به سقف توکن خورده بود و به‌صورت خودکار ترمیم شد — بدنه را بازبینی کنید');

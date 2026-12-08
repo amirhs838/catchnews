@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────
 // تست محلی خط لوله ترجمه خبر انگلیسی — متن واقعی Indian Oil (ETEnergyWorld)
 // اجرا: bun scripts/test-translation-pipeline.ts
-// بررسی: تشخیص زبان، پاک‌سازی عناصر غیر خبری صفحه، شمارش پاراگراف
+// بررسی: تشخیص زبان، پاک‌سازی عناصر غیر خبری صفحه، شمارش پاراگراف، گیت خروجی فارسی
 // ─────────────────────────────────────────────────────────────
 import { isPureEnglishSource, detectSourceLanguage, cleanEnglishSourceText } from '../src/lib/news/translation';
+import { newsroomOutputIsEnglish } from '../src/lib/news/newsroom';
 
 const INDIAN_OIL_TEXT = `Indian Oil approves ₹16,649 crore investment in green ammonia, refining and petrochemical projects
 The four projects include a 5 lakh-tonne annual green ammonia plant in Tamil Nadu and capacity expansions at Paradip, Gujarat and Haldia refineries.
@@ -82,6 +83,26 @@ check('persian text → fa (not translate)', isPureEnglishSource('نفت خام 
 
 // ۶) متن ترکیبی (یک حرف فارسی) → مسیر بازنویسی فارسی (سیاست ادمین)
 check('mixed text → rewrite path', isPureEnglishSource('Indian Oil approved ₹16,649 crore خبر') === false);
+
+// ۷) گیت قطعی خروجی فارسی — بازتولید رفتار واقعی مشاهده‌شده در خبر ۷۷ سرور:
+//    مدل gemini-flash-lite به‌جای ترجمه، متن انگلیسی منبع را در فیلدها برگرداند
+const echoedOutput = {
+  headline: 'Indian Oil approves ₹16,649 crore investment in green ammonia, refining and petrochemical projects',
+  lead: 'Indian Oil Corporation Ltd (IOC) on Saturday approved four projects with a combined estimated investment of ₹16,649 crore to expand its green ammonia, refining and petrochemical operations.',
+  body: [
+    { type: 'paragraph', text: 'The largest investment is a proposed green ammonia plant with an annual capacity of 5 lakh tonnes in Nagapattinam, Tamil Nadu, for which the board has granted stage-I approval at an estimated cost of ₹10,071 crore.' },
+    { type: 'subheading', text: 'Petrochemical capacity to expand at Paradip, Gujarat' },
+    { type: 'paragraph', text: 'The company said the projects are aimed at improving value realisation through refining-petrochemical integration.' },
+  ],
+};
+check('gate: echoed English output → rejected', newsroomOutputIsEnglish(echoedOutput.headline, echoedOutput.lead, echoedOutput.body) === true);
+check('gate: persian output → accepted', newsroomOutputIsEnglish(
+  'هند اویل سرمایه‌گذاری ۱۶٬۶۴۹ کروره روپیه در پروژه‌های آمونیاک سبز تصویب کرد',
+  'شرکت نفت هند (IOC) چهار پروژه با سرمایه‌گذاری ترکیبی ۱۶٬۶۴۹ کروره روپیه را تصویب کرد.',
+  [{ type: 'paragraph', text: 'بزرگ‌ترین سرمایه‌گذاری، کارخانه آمونیاک سبز با ظرفیت سالانه ۵ لاک تُن در تامیل‌نادو است.' }],
+) === false);
+// خروجی خالی نباید گیت را فعال کند (مدیریت جداگانه دارد)
+check('gate: empty output → not triggered', newsroomOutputIsEnglish('', '', []) === false);
 
 console.log(failed === 0 ? '\nALL TESTS PASSED ✓' : `\n${failed} TEST(S) FAILED ✗`);
 process.exit(failed === 0 ? 0 : 1);
