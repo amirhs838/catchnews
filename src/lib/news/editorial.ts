@@ -21,6 +21,7 @@ import {
   type DigestEntry,
 } from './telegram';
 import { chatCompletion, getAiSettings, BudgetExceededError } from './openrouter';
+import { getBotPersian } from './bot-translate';
 import { getActivePrompt } from './system-prompt';
 import { buildTxtFile, buildFileName, type EditorialJson } from './txt-builder';
 import { formatJalaliDate, formatTehranTime } from './time';
@@ -247,7 +248,8 @@ async function editMessageAfterDecision(
 
   if (rows.length === 1) {
     const d = rows[0];
-    await editMessageText(chatId, messageId, buildArticleMessage(toDto(d.article), parseKw(d.keywords)) + focusSuffix);
+    const persian = await getBotPersian(d.article).catch(() => null);
+    await editMessageText(chatId, messageId, buildArticleMessage(toDto(d.article), parseKw(d.keywords), undefined, persian) + focusSuffix);
     return;
   }
 
@@ -256,19 +258,24 @@ async function editMessageAfterDecision(
   const keyboard: { text: string; callback_data: string }[][] = [];
   let pendingIndex = 0;
   for (const d of rows) {
+    const persian = await getBotPersian(d.article).catch(() => null);
     const entry: DigestEntry = {
       deliveryId: d.id,
       article: toDto(d.article),
       keywords: parseKw(d.keywords),
       evidence: safeParseEvidence(d.article.labelEvidence),
+      persian,
     };
     if (d.articleId === focusArticleId) {
       blocks.push(digestEntryBlock(entry, pendingIndex++) + focusSuffix);
     } else if (d.state === 'SENT_TO_TELEGRAM' || d.state === 'PENDING_REVIEW') {
-      blocks.push(digestEntryBlock(entry, pendingIndex++));
+      // شماره نمایشی بلوک و دکمه‌ها باید یکی باشد (مطابق پیام اولیه گروهی):
+      // بلوک «خبر N» ↔ دکمه «قبول/رد خبر N» — وگرنه سردبیر خبر اشتباه را تأیید می‌کند
+      const displayIdx = pendingIndex++;
+      blocks.push(digestEntryBlock(entry, displayIdx));
       keyboard.push([
-        { text: `✅ قبول خبر ${toFaDigit(pendingIndex)}`, callback_data: `ed:${d.id}:a` },
-        { text: `❌ رد خبر ${toFaDigit(pendingIndex)}`, callback_data: `ed:${d.id}:r` },
+        { text: `✅ قبول خبر ${toFaDigit(displayIdx + 1)}`, callback_data: `ed:${d.id}:a` },
+        { text: `❌ رد خبر ${toFaDigit(displayIdx + 1)}`, callback_data: `ed:${d.id}:r` },
       ]);
     } else {
       blocks.push(digestEntryBlock(entry, pendingIndex++) + (SIBLING_STATE_LABEL[d.state] ?? ''));

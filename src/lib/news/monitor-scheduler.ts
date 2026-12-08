@@ -15,6 +15,7 @@ import { startSearch } from './orchestrator';
 import { getJob } from './job-store';
 import { getTelegramSettings, getConfiguredChats, sendMessage, buildArticleMessage, approveKeyboard, getUpdates, buildDigestMessage, type DigestEntry } from './telegram';
 import { handleTelegramCallback, processEditorialJob } from './editorial';
+import { getBotPersian } from './bot-translate';
 import { articleMatchesKeywords } from './keyword-match';
 import { translateKeyword } from './translate';
 import { splitPhraseList, joinPhraseList } from './normalize';
@@ -206,10 +207,12 @@ export async function drainQueuedTelegram(): Promise<void> {
       const labels = safeParse<string[]>(sib.keywords || '[]', []);
       const evidence = safeParse<ProductMatch[]>(article.labelEvidence || '[]', []);
       const dto = articleRowToDto(article);
+      // ترجمه فارسی تیتر/لید برای پیام ربات — کش‌شده؛ هر خبر فقط بار اول ترجمه می‌شود
+      const persian = await getBotPersian(article).catch(() => null);
       try {
         const msg = await sendMessage(
           sib.chatId,
-          buildArticleMessage(dto, labels, evidence),
+          buildArticleMessage(dto, labels, evidence, persian),
           { replyMarkup: approveKeyboard(sib.id), threadId: sib.threadId ?? settings.threadId, replyTo: null },
         );
         await db.telegramDelivery.update({
@@ -628,9 +631,10 @@ async function sendSingleArticle(chat: string, p: PreparedArticle, monitorId: nu
         data: { articleId: p.articleId, monitorId, chatId: chat, threadId: settings.threadId, keywords: JSON.stringify(p.keywords), state: 'QUEUED_FOR_TELEGRAM' },
       });
     }
+    const persian = await getBotPersian(p.dto).catch(() => null);
     const msg = await sendMessage(
       chat,
-      buildArticleMessage(p.dto, p.keywords, p.evidence),
+      buildArticleMessage(p.dto, p.keywords, p.evidence, persian),
       { replyMarkup: approveKeyboard(deliveryRow.id), threadId: settings.threadId, replyTo: null },
     );
     await db.telegramDelivery.update({
@@ -666,7 +670,8 @@ async function sendDigestBatch(
       });
     }
     rows.push({ id: row.id });
-    entries.push({ deliveryId: row.id, article: p.dto, keywords: p.keywords, evidence: p.evidence });
+    const persian = await getBotPersian(p.dto).catch(() => null);
+    entries.push({ deliveryId: row.id, article: p.dto, keywords: p.keywords, evidence: p.evidence, persian });
   }
   try {
     const { text, keyboard } = buildDigestMessage(entries);

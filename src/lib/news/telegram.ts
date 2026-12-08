@@ -9,6 +9,7 @@ import { db } from '@/lib/db';
 import { formatJalaliDate, formatTehranTime } from './time';
 import type { ArticleDTO } from './types';
 import type { ProductMatch } from './product-match';
+import type { BotPersian } from './bot-translate';
 
 const API_BASE = 'https://api.telegram.org';
 
@@ -236,13 +237,22 @@ const escapeHtml = (s: string): string =>
 const toPersianDigits = (s: string | number): string =>
   String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 
-export function buildArticleMessage(article: ArticleDTO, keywords: string[], evidence?: ProductMatch[]): string {
+export function buildArticleMessage(
+  article: ArticleDTO,
+  keywords: string[],
+  evidence?: ProductMatch[],
+  persian?: BotPersian | null,
+): string {
   const kw = keywords.join(' | ');
   const sourceName = article.language === 'en' ? article.sourceNameEn || article.sourceName : article.sourceName;
   const pub = article.publishedAtUtc ? new Date(article.publishedAtUtc) : null;
   const dateFa = pub ? formatJalaliDate(pub) : '—';
   const timeFa = pub ? `${formatTehranTime(pub)} به وقت تهران` : '—';
-  const lead = (article.description || '').trim() || 'لید در دسترس نیست';
+  const leadEn = (article.description || '').trim() || 'لید در دسترس نیست';
+  // ترجمه فارسی فقط برای پیام ربات (منبع انگلیسی) — ترجمه پنل دست‌نخورده است
+  const useFa = article.language === 'en' && !!persian?.titleFa;
+  const titleOut = useFa && persian ? persian.titleFa : article.titleOriginal;
+  const leadOut = useFa && persian?.leadFa ? persian.leadFa : leadEn;
 
   const lines = [
     `🔍 <b>کلمه کلیدی:</b> ${escapeHtml(kw)}`,
@@ -251,10 +261,10 @@ export function buildArticleMessage(article: ArticleDTO, keywords: string[], evi
     `⏰ <b>ساعت انتشار:</b> ${timeFa}`,
     ``,
     `<b>تیتر:</b>`,
-    escapeHtml(article.titleOriginal),
+    escapeHtml(titleOut),
     ``,
     `<b>لید:</b>`,
-    escapeHtml(lead),
+    escapeHtml(leadOut),
   ];
 
   // شواهد برچسب‌گذاری کالایی — عبارت واقعی تطبیق‌خورده از تیتر/لید
@@ -296,6 +306,8 @@ export interface DigestEntry {
   article: ArticleDTO;
   keywords: string[];
   evidence?: ProductMatch[];
+  /** ترجمه فارسی تیتر/لید برای پیام ربات (منبع انگلیسی) */
+  persian?: BotPersian | null;
 }
 
 /** یک بخش خبری داخل پیام گروهی — export برای بازسازی پیام گروهی پس از تصمیم تحریریه */
@@ -304,12 +316,18 @@ export function digestEntryBlock(entry: DigestEntry, index: number): string {
   const pub = a.publishedAtUtc ? new Date(a.publishedAtUtc) : null;
   const timeFa = pub ? `${formatJalaliDate(pub)} ${formatTehranTime(pub)}` : '—';
   const sourceName = a.language === 'en' ? a.sourceNameEn || a.sourceName : a.sourceName;
-  const lead = (a.description || '').trim().slice(0, 220);
+  // ترجمه فارسی فقط برای پیام ربات (منبع انگلیسی) — ترجمه پنل دست‌نخورده است
+  const useFa = a.language === 'en' && !!entry.persian?.titleFa;
+  const titleOut = useFa && entry.persian ? entry.persian.titleFa : a.titleOriginal;
+  const leadRaw = useFa && entry.persian?.leadFa
+    ? entry.persian.leadFa
+    : (a.description || '').trim();
+  const lead = leadRaw.slice(0, useFa ? 260 : 220);
   const ev = (entry.evidence ?? []).slice(0, 3);
   const evLine = ev.length > 0 ? `🔎 شواهد: ${ev.map((e) => `«${escapeHtml(e.phrase)}»${e.weak ? ' ⚠' : ''}`).join('، ')}` : '';
   const lines = [
     `<b>📰 خبر ${toPersianDigits(index + 1)}</b> — ${escapeHtml(sourceName)} | 🕒 ${timeFa}`,
-    `<b><a href="${a.canonicalUrl || a.url}">${escapeHtml(a.titleOriginal)}</a></b>`,
+    `<b><a href="${a.canonicalUrl || a.url}">${escapeHtml(titleOut)}</a></b>`,
     lead ? escapeHtml(lead) : '',
     `🏷 ${escapeHtml(entry.keywords.join(' | '))}`,
     evLine,
