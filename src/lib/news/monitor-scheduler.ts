@@ -16,6 +16,7 @@ import { getJob } from './job-store';
 import { getTelegramSettings, getConfiguredChats, sendMessage, buildArticleMessage, approveKeyboard, getUpdates, buildDigestMessage, type DigestEntry } from './telegram';
 import { handleTelegramCallback, processEditorialJob } from './editorial';
 import { articleMatchesKeywords } from './keyword-match';
+import { translateKeyword } from './translate';
 import { splitPhraseList, joinPhraseList } from './normalize';
 import { COMMODITY_PRESET_KEY } from './commodity-preset';
 import { getCommodityFamily } from './commodity-glossary';
@@ -349,6 +350,14 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   // پایش‌های موضوعی پتروتایمز — شاهد موضوعی در تیتر/لید برای پذیرش کافی است
   const topicFamily = m.presetKey === TOPICS_PRESET_KEY ? getTopicFamily(m.familyKey) : null;
 
+  // پایش فقط-انگلیسی (کلمه کلیدی فارسی حذف شده): معادل فارسی کلمه اصلی برای
+  // تطبیق اخبار رسانه‌های فارسی — ترجمه در حافظه کش می‌شود و هزینه تکراری ندارد.
+  // جست‌وجوی رسانه‌های فارسی هم در orchestrator با همان معادل انجام می‌شود (مسیر enOnly).
+  let faForMatch: string | null = m.faKeyword;
+  if (!faForMatch?.trim() && m.enKeyword?.trim()) {
+    faForMatch = (await translateKeyword(m.enKeyword, 'en', 'fa')) ?? '';
+  }
+
   // ثبت مقالات و تطبیق با کلمات پایش
   const matched: { articleId: number; keywords: string[]; evidence: ProductMatch[] }[] = [];
   for (const dto of results) {
@@ -382,7 +391,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
     } else {
       const ok = articleMatchesKeywords(
         { titleOriginal: row.titleOriginal, titlePersian: row.titlePersian, description: row.description },
-        { faKeyword: m.faKeyword, enKeyword: m.enKeyword, faSynonyms: m.faSynonyms, enSynonyms: m.enSynonyms },
+        { faKeyword: faForMatch, enKeyword: m.enKeyword, faSynonyms: m.faSynonyms, enSynonyms: m.enSynonyms },
       );
       if (!ok) continue;
 
