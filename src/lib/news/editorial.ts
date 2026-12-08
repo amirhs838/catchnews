@@ -166,7 +166,6 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
   const article = delivery.article;
   const src = SOURCE_BY_ID.get(article.sourceId);
   try {
-    const existingNw = await db.newsroomArticle.findUnique({ where: { articleId: article.id } });
     await db.newsroomArticle.upsert({
       where: { articleId: article.id },
       create: {
@@ -188,31 +187,10 @@ async function approveDelivery(ctx: CallbackContext): Promise<void> {
       update: {}, // خبر از قبل در نیوزروم موجود است
     });
 
-    // ── پیش‌ترجمه پنل برای منبع انگلیسی (الزام ادمین: «صرفاً انگلیسی رو انداخت توی پنل
-    // درحالی که باید فارسی ترجمه می‌کرد») — تیتر/لید اولیه با همان ترجمه پیام ربات
-    // (زنجیره رایگان، کش‌شده) در پنل ثبت می‌شود تا خبر از لحظه تأیید فارسی باشد.
-    // پس از ثبت متن کامل خبر، ترجمه دقیق Close Translation جایگزین آن می‌شود.
-    const nwRow = existingNw ?? (await db.newsroomArticle.findUnique({ where: { articleId: article.id } }));
-    if (article.language === 'en' && nwRow && nwRow.status === 'approved') {
-      const persian = await getBotPersian({
-        id: article.id,
-        language: article.language,
-        titleOriginal: article.titleOriginal,
-        description: article.description,
-      }).catch(() => null);
-      if (persian?.titleFa) {
-        await db.newsroomArticle
-          .update({
-            where: { id: nwRow.id },
-            data: {
-              headline: persian.titleFa,
-              lead: persian.leadFa || nwRow.lead || null,
-              aiNotes: 'تیتر/لید اولیه: ترجمه خودکار ربات — پس از ثبت متن کامل خبر، ترجمه دقیق جایگزین می‌شود',
-            },
-          })
-          .catch(() => {});
-      }
-    }
+    // ── دستور ادمین: «تیتر و لیدی که توی ربات هست نباید بشینه توی پنل — باید از صفر تولید شه»
+    // ترجمه ارزان ربات (زنجیره رایگان BotTranslationCache) فقط برای پیام‌های تلگرام است؛
+    // در پنل هیچ تیتر/لیدی از ربات نوشته نمی‌شود. تیتر/لید/بدنه پنل صرفاً پس از ثبت
+    // متن کامل خبر، از صفر و توسط ترجمه دقیق نیوزروم (newsroom translate mode) تولید می‌شود.
   } catch (e) {
     console.error('[editorial] newsroom upsert failed', e);
   }
