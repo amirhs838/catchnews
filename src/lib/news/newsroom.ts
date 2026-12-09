@@ -961,8 +961,10 @@ export async function rewriteNewsroomArticle(id: number): Promise<RewriteResult>
       );
     }
     // ── کنترل قطعی وفاداری تیتر: همه اعداد تیتر منبع باید در تیتر فارسی بیاید ──
+    // (مقدار headline از خروجی مدل این‌جا خوانده می‌شود؛ متغیر headline اصلی بعداً نرمال‌سازی می‌شود)
     const sourceTitleLine = sourceText.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
-    if (sourceTitleLine && headline && !headlineNumbersPreserved(sourceTitleLine, headline)) {
+    const translatedHeadline = String(out.headline ?? '').trim();
+    if (sourceTitleLine && translatedHeadline && !headlineNumbersPreserved(sourceTitleLine, translatedHeadline)) {
       notes.push('هشدار وفاداری تیتر: برخی اعداد تیتر منبع در تیتر ترجمه‌شده نیست — تیتر باید ترجمه کامل تیتر منبع باشد، آن را بازبینی/اصلاح کنید');
     }
   }
