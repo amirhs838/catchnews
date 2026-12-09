@@ -50,6 +50,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (typeof v === 'string') data[f] = v.slice(0, MAX_LEN);
     }
 
+    // ── لینک خبر اصلی — برای خبر دستی (manual://draft) که لینک خارجی ندارد ──
+    // فقط آدرس معتبر http/https پذیرفته می‌شود؛ لینک خالی/نامعتبر ذخیره نمی‌شود
+    if (typeof body.url === 'string') {
+      const urlRaw = body.url.trim().slice(0, 500);
+      if (!urlRaw || !/^https?:\/\/\S+$/i.test(urlRaw)) {
+        return NextResponse.json({ error: 'لینک نامعتبر است — آدرس کامل با http:// یا https:// وارد کنید' }, { status: 400 });
+      }
+      data.url = urlRaw;
+    }
+
     // ── گارد ضد پاک‌شدن محتوا: تیتر/بدنهِ غیرخالیِ خبرِ بازنویسی‌شده را نمی‌شود با ذخیره خالی کرد ──
     // (جلوگیری از خراب شدن خبر در اثر ذخیرهٔ تصادفی فرمِ خالی؛ خالی‌کردن عمدی = حذف خبر)
     const headlineBlank = typeof data.headline === 'string' && data.headline.trim() === '' && (existing.headline ?? '').trim() !== '';

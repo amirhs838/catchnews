@@ -155,6 +155,8 @@ export function NewsroomEditor({ id }: { id: number }) {
   const [forwardInfo, setForwardInfo] = useState<{ forwarded: boolean; forwardError: string } | null>(null);
   const [uploading, setUploading] = useState<'image' | 'video' | null>(null);
   const [showFullText, setShowFullText] = useState(false);
+  const [urlDraft, setUrlDraft] = useState('');
+  const [savingUrl, setSavingUrl] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // سیاست تحریریه: متن کاملاً انگلیسی (بدون حرف فارسی) → حالت ترجمه دقیق، نه بازنویسی
@@ -481,6 +483,33 @@ export function NewsroomEditor({ id }: { id: number }) {
     }
   }, [id, save]);
 
+  // ── ذخیره لینک خبر اصلی — برای خبر دستی (manual://draft) که لینک خارجی ندارد؛
+  // بعد از ذخیره، دکمه «باز کردن خبر اصلی» با همان لینک واقعی فعال می‌شود ──
+  const saveSourceUrl = useCallback(async (): Promise<void> => {
+    const raw = urlDraft.trim();
+    if (!/^https?:\/\/\S+$/i.test(raw)) {
+      toast.error('لینک نامعتبر است — آدرس کامل با http:// یا https:// وارد کنید');
+      return;
+    }
+    setSavingUrl(true);
+    try {
+      const res = await fetch(`/api/newsroom/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: raw }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'ذخیره لینک ناموفق بود');
+      setItem((prev) => (prev ? { ...prev, url: raw } : prev));
+      setUrlDraft('');
+      toast.success('لینک خبر اصلی ذخیره شد');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSavingUrl(false);
+    }
+  }, [id, urlDraft]);
+
   if (loading) {
     return (
       <div className="space-y-4 py-8" aria-busy="true">
@@ -562,6 +591,22 @@ export function NewsroomEditor({ id }: { id: number }) {
           </div>
           <h2 className="text-[16px] font-bold leading-8">{item.titleOriginal}</h2>
           {item.description && <p className="text-[13px] leading-6 text-muted-foreground">{item.description}</p>}
+          {!isExternalSource && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/30 p-2.5">
+              <span className="text-[12px] font-medium text-muted-foreground">لینک خبر اصلی:</span>
+              <Input
+                dir="ltr"
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                placeholder="https://example.com/news/…"
+                className="h-8 min-w-[220px] flex-1 text-[12px]"
+                aria-label="لینک اصلی خبر"
+              />
+              <Button variant="outline" size="sm" onClick={saveSourceUrl} disabled={savingUrl || !urlDraft.trim()} className="h-8 gap-1.5">
+                {savingUrl ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Save className="h-3.5 w-3.5" aria-hidden />} ذخیره لینک
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-muted-foreground">کلمات پایش:</span>
             {((): string[] => {
