@@ -157,6 +157,9 @@ export function NewsroomEditor({ id }: { id: number }) {
   const [showFullText, setShowFullText] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const [savingUrl, setSavingUrl] = useState(false);
+  const [urlSearching, setUrlSearching] = useState(false);
+  const [urlSearchHint, setUrlSearchHint] = useState('');
+  const urlSearchRanRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // سیاست تحریریه: متن کاملاً انگلیسی (بدون حرف فارسی) → حالت ترجمه دقیق، نه بازنویسی
@@ -485,12 +488,7 @@ export function NewsroomEditor({ id }: { id: number }) {
 
   // ── ذخیره لینک خبر اصلی — برای خبر دستی (manual://draft) که لینک خارجی ندارد؛
   // بعد از ذخیره، دکمه «باز کردن خبر اصلی» با همان لینک واقعی فعال می‌شود ──
-  const saveSourceUrl = useCallback(async (): Promise<void> => {
-    const raw = urlDraft.trim();
-    if (!/^https?:\/\/\S+$/i.test(raw)) {
-      toast.error('لینک نامعتبر است — آدرس کامل با http:// یا https:// وارد کنید');
-      return;
-    }
+  const applySourceUrl = useCallback(async (raw: string): Promise<void> => {
     setSavingUrl(true);
     try {
       const res = await fetch(`/api/newsroom/${id}`, {
@@ -502,13 +500,68 @@ export function NewsroomEditor({ id }: { id: number }) {
       if (!res.ok) throw new Error(d.error || 'ذخیره لینک ناموفق بود');
       setItem((prev) => (prev ? { ...prev, url: raw } : prev));
       setUrlDraft('');
-      toast.success('لینک خبر اصلی ذخیره شد');
-    } catch (e) {
-      toast.error((e as Error).message);
     } finally {
       setSavingUrl(false);
     }
-  }, [id, urlDraft]);
+  }, [id]);
+
+  const saveSourceUrl = useCallback(async (): Promise<void> => {
+    const raw = urlDraft.trim();
+    if (!/^https?:\/\/\S+$/i.test(raw)) {
+      toast.error('لینک نامعتبر است — آدرس کامل با http:// یا https:// وارد کنید');
+      return;
+    }
+    try {
+      await applySourceUrl(raw);
+      toast.success('لینک خبر اصلی ذخیره شد');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }, [urlDraft, applySourceUrl]);
+
+  // ── یافتن خودکار لینک اصلی خبر دستی — ادمین لینک را ندارد؛ تیتر خبر در وب
+  // جست‌وجو می‌شود (SearXNG) و لینک واقعی سایت منبع در همین بخش قرار می‌گیرد.
+  // اگر شباهت تیتر نتیجه بالا باشد، ذخیره هم خودکار انجام می‌شود ──
+  const findSource = useCallback(async (): Promise<void> => {
+    if (!item || item.url.startsWith('http')) return;
+    if (item.titleOriginal.trim().length < 12) {
+      setUrlSearchHint('تیتر خبر برای جست‌وجوی خودکار لینک کوتاه است — لینک را دستی وارد کنید');
+      return;
+    }
+    setUrlSearching(true);
+    setUrlSearchHint('');
+    try {
+      const res = await fetch(`/api/newsroom/${id}/find-source`, { cache: 'no-store' });
+      const d = (await res.json()) as {
+        ok?: boolean;
+        confident?: boolean;
+        best?: { url: string; title: string; domain: string; similarity: number };
+        error?: string;
+      };
+      if (!res.ok || d.error) throw new Error(d.error || 'جست‌وجوی لینک اصلی ناموفق بود');
+      if (d.confident && d.best) {
+        await applySourceUrl(d.best.url);
+        toast.success('لینک اصلی خبر خودکار یافت و ذخیره شد', { description: d.best.domain || d.best.url });
+      } else if (d.best) {
+        setUrlDraft(d.best.url);
+        setUrlSearchHint(`نزدیک‌ترین نتیجهٔ جست‌وجو (${d.best.domain}) پیشنهاد شد — بررسی کنید و «ذخیره لینک» را بزنید`);
+      } else {
+        setUrlSearchHint('لینکی در جست‌وجوی وب پیدا نشد — لینک را دستی وارد کنید یا «جست‌وجوی مجدد» را بزنید');
+      }
+    } catch (e) {
+      setUrlSearchHint(`یافتن خودکار لینک ناموفق بود — ${(e as Error).message}`);
+    } finally {
+      setUrlSearching(false);
+    }
+  }, [item, id, applySourceUrl]);
+
+  // اجرای خودکار یک‌بار، پس از باز شدن خبر دستی بدون لینک
+  useEffect(() => {
+    if (loading || !item || item.url.startsWith('http')) return;
+    if (urlSearchRanRef.current) return;
+    urlSearchRanRef.current = true;
+    void findSource();
+  }, [loading, item, findSource]);
 
   if (loading) {
     return (
@@ -592,19 +645,34 @@ export function NewsroomEditor({ id }: { id: number }) {
           <h2 className="text-[16px] font-bold leading-8">{item.titleOriginal}</h2>
           {item.description && <p className="text-[13px] leading-6 text-muted-foreground">{item.description}</p>}
           {!isExternalSource && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/30 p-2.5">
-              <span className="text-[12px] font-medium text-muted-foreground">لینک خبر اصلی:</span>
-              <Input
-                dir="ltr"
-                value={urlDraft}
-                onChange={(e) => setUrlDraft(e.target.value)}
-                placeholder="https://example.com/news/…"
-                className="h-8 min-w-[220px] flex-1 text-[12px]"
-                aria-label="لینک اصلی خبر"
-              />
-              <Button variant="outline" size="sm" onClick={saveSourceUrl} disabled={savingUrl || !urlDraft.trim()} className="h-8 gap-1.5">
-                {savingUrl ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Save className="h-3.5 w-3.5" aria-hidden />} ذخیره لینک
-              </Button>
+            <div className="space-y-1.5 rounded-lg border border-dashed bg-muted/30 p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] font-medium text-muted-foreground">لینک خبر اصلی:</span>
+                {urlSearching ? (
+                  <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground" role="status">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    در حال یافتن لینک اصلی خبر از وب…
+                  </span>
+                ) : (
+                  <>
+                    <Input
+                      dir="ltr"
+                      value={urlDraft}
+                      onChange={(e) => setUrlDraft(e.target.value)}
+                      placeholder="لینک اصلی خودکار از وب یافت می‌شود — یا دستی وارد کنید"
+                      className="h-8 min-w-[220px] flex-1 text-[12px]"
+                      aria-label="لینک اصلی خبر"
+                    />
+                    <Button variant="outline" size="sm" onClick={() => void saveSourceUrl()} disabled={savingUrl || !urlDraft.trim()} className="h-8 gap-1.5">
+                      {savingUrl ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Save className="h-3.5 w-3.5" aria-hidden />} ذخیره لینک
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => void findSource()} disabled={urlSearching} className="h-8 gap-1.5" title="جست‌وجوی دوبارهٔ لینک اصلی در وب">
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden /> جست‌وجوی مجدد
+                    </Button>
+                  </>
+                )}
+              </div>
+              {urlSearchHint && <p className="text-[11px] leading-5 text-muted-foreground">{urlSearchHint}</p>}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-1.5">

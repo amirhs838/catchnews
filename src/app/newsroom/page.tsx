@@ -513,7 +513,7 @@ export default function NewsroomPage() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-[12px]">لینک منبع (اختیاری)</Label>
-              <Input dir="ltr" value={mUrl} onChange={(e) => setMUrl(e.target.value)} placeholder="https://example.com/news/..." className="text-left text-[13px]" />
+              <Input dir="ltr" value={mUrl} onChange={(e) => setMUrl(e.target.value)} placeholder="اختیاری — اگر خالی باشد لینک اصلی خودکار از وب یافت می‌شود" className="text-left text-[13px]" />
             </div>
           </div>
 
