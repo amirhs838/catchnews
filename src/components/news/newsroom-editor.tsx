@@ -513,6 +513,14 @@ export function NewsroomEditor({ id }: { id: number }) {
   const isRewritten = Boolean(item.headline || fields.headline);
   const canPublish = fields.headline.trim() && fields.body.trim();
   const statusLabel = STATUS_LABEL[item.status] ?? item.status;
+  // خبر دستی (manual://draft) لینک خارجی ندارد — «خبر اصلی» همان متن کامل ثبت‌شده در همین صفحه است
+  const isExternalSource = item.url.startsWith('http');
+  const openOriginalDraft = (): void => {
+    if (!isExternalSource && savedText) setShowFullText(true);
+    requestAnimationFrame(() => {
+      document.getElementById('original-fulltext')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   return (
     <div className="space-y-4 pb-28">
@@ -532,14 +540,25 @@ export function NewsroomEditor({ id }: { id: number }) {
                 {jalaliDate(new Date(item.publishedAtUtc))} | ساعت {tehranTime(new Date(item.publishedAtUtc))}
               </span>
             )}
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mr-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden /> باز کردن خبر اصلی
-            </a>
+            {isExternalSource ? (
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mr-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden /> باز کردن خبر اصلی
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={openOriginalDraft}
+                className="mr-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                aria-label="نمایش متن اصلی خبر در همین صفحه"
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden /> نمایش متن اصلی خبر
+              </button>
+            )}
           </div>
           <h2 className="text-[16px] font-bold leading-8">{item.titleOriginal}</h2>
           {item.description && <p className="text-[13px] leading-6 text-muted-foreground">{item.description}</p>}
@@ -562,7 +581,7 @@ export function NewsroomEditor({ id }: { id: number }) {
 
       {/* ── مرحله ۱: ثبت متن کامل خبر ── */}
       {item.status === 'approved' && !savedText && (
-        <Card className="border-primary/40">
+        <Card id="original-fulltext" className="border-primary/40">
           <CardContent className="space-y-3 p-4">
             <div className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-primary" aria-hidden />
@@ -601,7 +620,7 @@ export function NewsroomEditor({ id }: { id: number }) {
 
       {/* متن ثبت‌شده (قابل مشاهده) */}
       {savedText && (
-        <Card>
+        <Card id="original-fulltext">
           <CardContent className="p-4">
             <button
               className="flex w-full items-center justify-between text-[13px] font-semibold"
