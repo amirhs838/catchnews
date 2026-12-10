@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { buildPublishPayload, getPublishConfig } from '@/lib/news/newsroom';
+import { deliverNewsroomPost } from '@/lib/news/publish-delivery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * POST /api/newsroom/[id]/publish — «ایجاد پست»
- * ۱) payload استاندارد پست ساخته و در DB ذخیره می‌شود (منبع API برای سایت مقصد)
- * ۲) در صورت تنظیم newsroom_publish_url در AppSetting، payload با توکن به endpoint سایت POST می‌شود
- * پاسخ همیشه شامل payload کامل است تا سایت مقصد بتواند مستقیم از همین endpoint مصرف کند.
+ * ارسال به سایت مقصد؛ وضعیت published در پنل به معنی تحویل موفق است.
+ * سایت بیمه‌نیوز خبر را پیش‌نویس ثبت می‌کند. ارسال ناموفق وضعیت خبر را عوض نمی‌کند.
  */
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -26,34 +26,15 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
     // ارسال به endpoint سایت (در صورت تنظیم)
     const cfg = await getPublishConfig();
-    let forwarded = false;
-    let forwardStatus = 0;
-    let forwardError = '';
-    if (cfg.url) {
-      try {
-        const controller = new AbortController();
-        const t = setTimeout(() => controller.abort(), 20000);
-        const res = await fetch(cfg.url, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            ...(cfg.token ? { Authorization: `Bearer ${cfg.token}`, 'X-Newsroom-Token': cfg.token } : {}),
-          },
-          body: JSON.stringify(payload),
-        });
-        clearTimeout(t);
-        forwardStatus = res.status;
-        forwarded = res.ok;
-        if (!res.ok) forwardError = `پاسخ سایت مقصد: ${res.status} ${res.statusText}`;
-      } catch (e) {
-        forwardError = `خطای اتصال به سایت مقصد: ${(e as Error).message}`;
-      }
-    } else {
-      forwardError = 'endpoint سایت تنظیم نشده است — payload ذخیره شد و از طریق همین API قابل مصرف است';
+    const delivery = await deliverNewsroomPost(cfg, payload);
+    const { forwarded, forwardStatus, forwardError } = delivery;
+    const publishResult = JSON.stringify({ ...delivery, at: new Date().toISOString() });
+    if (!forwarded) {
+      // Preserve editorial status, publication date and previous successful payload.
+      await db.newsroomArticle.update({ where: { id: nid }, data: { publishResult } });
+      return NextResponse.json({ ok: false, error: forwardError, forwarded, forwardStatus, forwardError }, { status: 502 });
     }
 
-    const publishResult = JSON.stringify({ forwarded, forwardStatus, forwardError, at: new Date().toISOString() });
     const item = await db.newsroomArticle.update({
       where: { id: nid },
       data: {
@@ -64,7 +45,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       },
     });
 
-    return NextResponse.json({ ok: true, forwarded, forwardStatus, forwardError, payload, item: { id: item.id, status: item.status, publishedAt: item.publishedAt } });
+    return NextResponse.json({ ok: true, ...delivery, payload, item: { id: item.id, status: item.status, publishedAt: item.publishedAt } });
   } catch (e) {
     console.error('[api/newsroom/publish] error', e);
     return NextResponse.json({ error: 'خطا در ایجاد پست' }, { status: 500 });

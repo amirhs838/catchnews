@@ -476,8 +476,8 @@ export function NewsroomEditor({ id }: { id: number }) {
       setForwardInfo({ forwarded: Boolean(d.forwarded), forwardError: d.forwardError ?? '' });
       setPublishOpen(false);
       setPayloadOpen(true);
-      toast.success('پست ایجاد شد', {
-        description: d.forwarded ? 'payload به endpoint سایت ارسال شد' : 'payload ذخیره شد و از طریق API قابل مصرف است',
+      toast.success(d.destination?.status === 'DRAFT' ? 'پیش‌نویس در بیمه‌نیوز ثبت شد' : 'خبر قبلاً در بیمه‌نیوز ثبت شده است', {
+        description: d.destination?.status === 'DRAFT' ? 'برای بررسی و انتشار، بخش پست‌ها در پنل بیمه‌نیوز را باز کنید' : 'ارسال مجدد، محتوای نسخهٔ موجود در سایت را تغییر نمی‌دهد',
       });
     } catch (e) {
       toast.error((e as Error).message);
