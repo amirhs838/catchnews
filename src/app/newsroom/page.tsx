@@ -129,7 +129,12 @@ export default function NewsroomPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: cfgUrl.trim(), token: cfgToken.trim() }),
       });
-      const d = await res.json();
+      const d = await res.json().catch(() => ({
+        ok: false,
+        error: res.status === 404
+          ? 'مسیر تست اتصال در این نسخهٔ پنل وجود ندارد؛ نسخهٔ اصلاح‌شدهٔ پنل باید روی سرور مستقر شود'
+          : `پاسخ تست اتصال پنل نامعتبر است (HTTP ${res.status})`,
+      }));
       setCfgTest({ ok: Boolean(d.ok), httpStatus: d.httpStatus ?? 0, ms: d.ms ?? 0, error: d.error, responseBody: d.responseBody });
       if (d.ok) toast.success('اتصال به سایت موفق بود', { description: `HTTP ${d.httpStatus} — ${d.ms}ms` });
     } catch (e) {
@@ -277,17 +282,15 @@ export default function NewsroomPage() {
                 </Link>
               </div>
               <p className="text-[12px] leading-6 text-muted-foreground">
-                در صورت تنظیم، دکمه «ایجاد پست» payload استاندارد را با POST به این آدرس ارسال می‌کند (هدر Authorization: Bearer). اگر خالی باشد، payload فقط ذخیره می‌شود و از مسیر
-                <code dir="ltr" className="mx-1 rounded bg-muted px-1">POST /api/newsroom/[id]/publish</code>
-                قابل مصرف است. کارشناس سایت باید endpoint را طبق <Link href="/newsroom/integration" target="_blank" rel="noreferrer" className="text-primary underline">راهنمای اتصال</Link> راه‌اندازی کند.
+                پس از تنظیم اتصال، دکمه «ایجاد پست» خبر را به‌صورت پیش‌نویس به بیمه‌نیوز می‌فرستد. انتشار نهایی در پنل بیمه‌نیوز انجام می‌شود. آدرس و توکن اتصال باید در دو طرف تنظیم باشند. تست اتصال هیچ خبری ایجاد نمی‌کند.
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label className="text-[12px]">آدرس endpoint سایت مقصد</Label>
-                  <Input value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} placeholder="https://petrotimes.ir/api/newsroom-webhook" dir="ltr" className="text-left text-[12px]" />
+                  <Input value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} placeholder="https://bimenews.com/api/newsroom/import" dir="ltr" className="text-left text-[12px]" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[12px]">توکن احراز هویت (اختیاری)</Label>
+                  <Label className="text-[12px]">توکن احراز هویت اتصال</Label>
                   <Input value={cfgToken} onChange={(e) => setCfgToken(e.target.value)} placeholder="Secret token" dir="ltr" className="text-left text-[12px]" type="password" />
                 </div>
               </div>
@@ -319,7 +322,7 @@ export default function NewsroomPage() {
                   {!cfgTest.ok && cfgTest.error && <p className="mt-1 whitespace-pre-wrap break-all" dir="auto">{cfgTest.error}</p>}
                   {!cfgTest.ok && (
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      کارشناس سایت باید endpoint مطابق <Link href="/newsroom/integration" target="_blank" rel="noreferrer" className="text-primary underline">راهنمای اتصال</Link> راه‌اندازی کند و برای هر POST حتی ping پاسخ 2xx با <code dir="ltr">{"{"}"ok":true{"}"}</code> بدهد.
+                      تست موفق فقط مسیر اتصال و توکن را تأیید می‌کند؛ ثبت پیش‌نویس و انتقال رسانه در زمان ارسال خبر بررسی می‌شوند.
                     </p>
                   )}
                   {cfgTest.ok && cfgTest.responseBody && <p className="mt-1 truncate text-[11px] opacity-70" dir="ltr">{cfgTest.responseBody}</p>}

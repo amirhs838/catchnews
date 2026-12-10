@@ -47,6 +47,8 @@ local-*
 dev.log
 dev.out.log
 test
+!src/app/api/newsroom/publish-config/test/
+!src/app/api/newsroom/publish-config/test/route.ts
 prompt
 
 server.log
