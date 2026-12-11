@@ -19,6 +19,7 @@ import { getBotPersian } from './bot-translate';
 import { articleMatchesKeywords } from './keyword-match';
 import { translateKeyword } from './translate';
 import { splitPhraseList, joinPhraseList } from './normalize';
+import { getGlobalExcludePhrases, findGlobalExcludeHit } from './global-exclude';
 import { COMMODITY_PRESET_KEY } from './commodity-preset';
 import { getCommodityFamily } from './commodity-glossary';
 import { matchProductFamily, type ProductMatch } from './product-match';
@@ -317,12 +318,17 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   const synonymPhrases = [...splitPhraseList(m.faSynonyms ?? ''), ...splitPhraseList(m.enSynonyms ?? '')];
   const synonyms = joinPhraseList(synonymPhrases);
 
+  // عبارت‌های جست‌وجو (ریشه‌ها) — اگر ست شده باشد کوئری موتور فقط با همین‌ها ساخته می‌شود؛
+  // امتیازدهی ارتباط و تطبیق نهایی همچنان با کلیدواژه+مترادف‌های کامل انجام می‌شود.
+  const searchSynonyms = (m.searchTerms ?? '').trim();
+
   let request: SearchRequest;
   if (windowStart) {
     request = {
       faKeyword: m.faKeyword ?? '',
       enKeyword: m.enKeyword ?? '',
       synonyms,
+      searchSynonyms: searchSynonyms || undefined,
       exclude: m.exclude ?? '',
       timeRange: 'custom',
       customStart: windowStart.toISOString(),
@@ -339,6 +345,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
       faKeyword: m.faKeyword ?? '',
       enKeyword: m.enKeyword ?? '',
       synonyms,
+      searchSynonyms: searchSynonyms || undefined,
       exclude: m.exclude ?? '',
       timeRange: m.timeRange || 'h24',
       customStart: null,
@@ -373,10 +380,35 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
   }
 
   // ثبت مقالات و تطبیق با کلمات پایش
+  // ── گیت مستثنی‌های سراسری: خبری که تیتر/لیدش یکی از عبارت‌های مستثنی را دارد
+  //    هرگز ثبت/ارسال نمی‌شود (آگهی استخدام، دوره، تبلیغات، مطالب آکادمیک و...)
+  const globalExcludePhrases = await getGlobalExcludePhrases().catch(() => []);
+  let globalExcludeLogged = 0;
+  const GLOBAL_EXCLUDE_LOG_LIMIT = 40;
+
   const matched: { articleId: number; keywords: string[]; evidence: ProductMatch[] }[] = [];
   for (const dto of results) {
     const row = await db.article.findUnique({ where: { fingerprint: dto.fingerprint } });
     if (!row) continue;
+
+    const excludeHit = findGlobalExcludeHit(globalExcludePhrases, row.titleOriginal, row.description);
+    if (excludeHit) {
+      if (globalExcludeLogged < GLOBAL_EXCLUDE_LOG_LIMIT) {
+        globalExcludeLogged++;
+        await db.rejectedResult
+          .create({
+            data: {
+              jobId,
+              url: row.url.slice(0, 500),
+              title: (row.titleOriginal || '').slice(0, 300) || null,
+              sourceId: row.sourceId,
+              reason: `عبارت مستثنی سراسری: «${excludeHit.slice(0, 80)}»`,
+            },
+          })
+          .catch(() => {});
+      }
+      continue;
+    }
 
     let keywords: string[];
     let evidenceRows: ProductMatch[] = [];
@@ -485,6 +517,7 @@ export async function runMonitor(monitorId: number): Promise<{ rawCount: number;
         newCount,
         sentCount,
         baseline,
+        excludedByGlobal: globalExcludeLogged,
         jobStatus, // done | stopped | error — نتیجه خالی موفق، خطا و اجرای ناقص جدا ثبت می‌شوند
         sourcesWithIssues: job ? [...job.sourceStatuses.values()].filter((s) => s.status === 'error' || s.status === 'limited' || s.status === 'partial').length : null,
         labelCount: presetFamily ? matched.reduce((s, it) => s + it.keywords.length, 0) : undefined,

@@ -62,6 +62,24 @@ function collectPhrases(req: SearchRequest): { primary: { fa: string; en: string
   };
 }
 
+/**
+ * عبارت‌های کوئری موتور جست‌وجو.
+ * اگر searchSynonyms (ریشه‌های جست‌وجو) غیرخالی باشد فقط همان‌ها در کوئری می‌روند —
+ * امتیازدهی ارتباط (relevanceKeywords) و تطبیق نهایی همچنان با فهرست کامل کلیدواژه‌هاست.
+ */
+export function collectSearchPhrases(req: SearchRequest): { primary: { fa: string; en: string }; synonyms: string[] } {
+  const searchRaw = (req.searchSynonyms ?? '').trim();
+  if (searchRaw) {
+    const parsed = parseKeywordInput(searchRaw);
+    const phrases = [...new Set([...parsed.words, ...parsed.phrases].map((s) => s.replace(/\s+/g, ' ').trim()))].filter(Boolean);
+    if (phrases.length > 0) {
+      // primary فقط برای زبان فارسی (ترجمه) استفاده می‌شود؛ ریشه‌ها خودشان کوئری را می‌سازند
+      return { primary: { fa: '', en: '' }, synonyms: phrases };
+    }
+  }
+  return collectPhrases(req);
+}
+
 /** عبارت مستثنی‌شده */
 function buildExclusions(excludeRaw: string): string {
   const words = excludeRaw.split(/[\s،,;؛]+/).map((w) => w.trim()).filter(Boolean);
@@ -98,7 +116,8 @@ function packChunks(parts: string[]): string[][] {
  */
 export function buildQueriesForSource(source: SourceDef, req: SearchRequest, translated?: string | null): BuiltQuery[] {
   const lang: 'fa' | 'en' = source.language;
-  const { primary, synonyms } = collectPhrases(req);
+  // کوئری جست‌وجو: ریشه‌ها (searchSynonyms) در صورت وجود، وگرنه کلیدواژه+مترادف‌های کامل
+  const { primary, synonyms } = collectSearchPhrases(req);
 
   let langPhrases: string[];
   if (lang === 'fa') {

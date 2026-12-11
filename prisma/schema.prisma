@@ -128,6 +128,7 @@ model MonitoredKeyword {
   faSynonyms    String    @default("")
   enSynonyms    String    @default("")
   exclude       String    @default("")
+  searchTerms   String    @default("") // عبارت‌های جست‌وجو (ریشه‌ها) — خالی یعنی از کلیدواژه+مترادف‌ها ساخته می‌شود
   timeRange     String    @default("h24")
   sources       String    @default("[]") // JSON array of source ids
   anySite       Boolean   @default(false) // اپشن جست‌وجوی وب‌واید: علاوه بر سایت‌های انتخابی، تمام سایت‌هایی که موتور جست‌وجو پیدا کند هم بررسی می‌شود
@@ -319,6 +320,14 @@ model RejectedResult {
   createdAt DateTime @default(now())
 
   @@index([jobId])
+}
+
+// ─── ترجمه ربات — کش فارسی (جدول با raw SQL در bot-translate.ts ساخته می‌شود) ──
+model BotTranslationCache {
+  articleId Int      @id
+  titleFa   String
+  leadFa    String   @default("")
+  createdAt DateTime @default(now())
 }
 
 // ─── Application settings (key/value) ─────────────────────────

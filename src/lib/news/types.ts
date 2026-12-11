@@ -87,6 +87,9 @@ export interface SearchRequest {
   faKeyword: string;
   enKeyword: string;
   synonyms: string;
+  /** عبارت‌های جست‌وجو (ریشه‌ها) — اگر غیرخالی باشد، کوئری موتور فقط با همین‌ها ساخته می‌شود؛
+   *  اما امتیازدهی ارتباط و تطبیق نهایی همچنان با کلیدواژه+مترادف‌های کامل انجام می‌شود. */
+  searchSynonyms?: string;
   exclude: string;
   timeRange: string;
   customStart: string | null; // ISO

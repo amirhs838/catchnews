@@ -17,6 +17,7 @@ function serialize(m: {
   faSynonyms: string;
   enSynonyms: string;
   exclude: string;
+  searchTerms: string;
   timeRange: string;
   sources: string;
   anySite: boolean;
@@ -48,6 +49,7 @@ function serialize(m: {
     faSynonyms: m.faSynonyms,
     enSynonyms: m.enSynonyms,
     exclude: m.exclude,
+    searchTerms: m.searchTerms ?? '',
     timeRange: m.timeRange,
     sources: (() => {
       try {
@@ -116,6 +118,7 @@ export async function POST(req: NextRequest) {
         faSynonyms: faSyn,
         enSynonyms: enSyn,
         exclude: String(b.exclude ?? '').slice(0, 200),
+        searchTerms: String(b.searchTerms ?? '').slice(0, 4000),
         timeRange: String(b.timeRange ?? 'h24').slice(0, 20),
         sources: JSON.stringify(sources),
         anySite: b.anySite === true,
@@ -171,6 +174,7 @@ export async function PATCH(req: NextRequest) {
       data.enSynonyms = v;
     }
     if (b.exclude !== undefined) data.exclude = String(b.exclude).slice(0, 200);
+    if (b.searchTerms !== undefined) data.searchTerms = String(b.searchTerms).slice(0, 4000);
     if (b.timeRange !== undefined) data.timeRange = String(b.timeRange).slice(0, 20);
     if (b.sources !== undefined && Array.isArray(b.sources)) data.sources = JSON.stringify((b.sources as unknown[]).slice(0, 30).map(String));
     if (b.anySite !== undefined) data.anySite = !!b.anySite;
